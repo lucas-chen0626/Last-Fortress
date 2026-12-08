@@ -1,5 +1,11 @@
 @echo off
 setlocal
+if not "%~2"=="" goto usage
+set "optimization=/O2"
+if /i "%~1"=="debug" (
+    set "optimization=/Od"
+) else if not "%~1"=="" goto usage
+echo MSVC optimization: %optimization%
 cd /d "%~dp0"
 if not exist build mkdir build
 set "sdk=%cd%\build\sdk\build\native"
@@ -21,9 +27,14 @@ if not defined vsdir (
 )
 call "%vsdir%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 >nul || exit /b 1
 pushd build
-set "flags=/nologo /std:c++17 /EHsc /utf-8 /W4 /MD"
-cl %flags% ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\UnitTests.cpp ..\tests.cpp /Fe:logic-tests.exe || exit /b 1
+set "flags=/nologo /std:c++17 /EHsc /utf-8 /W4 /MD %optimization%"
+cl %flags% ..\FlowField.cpp ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\FlowTests.cpp ..\UnitTests.cpp ..\tests.cpp /Fe:logic-tests.exe || exit /b 1
 logic-tests.exe || exit /b 1
-cl %flags% /external:I"%sdk%\include" /external:W0 ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\Game.cpp ..\main.cpp /Fe:LastFortress.exe /link /LIBPATH:"%sdk%\v143\x64\lib" allegro.lib allegro_primitives.lib allegro_font.lib || exit /b 1
+cl %flags% /external:I"%sdk%\include" /external:W0 ..\FlowField.cpp ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\Game.cpp ..\main.cpp /Fe:LastFortress.exe /link /LIBPATH:"%sdk%\v143\x64\lib" allegro.lib allegro_primitives.lib allegro_font.lib || exit /b 1
 for %%a in (allegro allegro_primitives allegro_font) do copy /y "%sdk%\v143\x64\bin\%%a-5.2.dll" . >nul || exit /b 1
 popd
+exit /b 0
+
+:usage
+echo Usage: build.cmd [debug]
+exit /b 2
