@@ -12,6 +12,7 @@ constexpr double initialScale = 32;
 constexpr double minScale = 8, maxScale = 96, zoomStep = 1.25;
 constexpr int edgePixels = 100;
 // Local movement tuning, in world units and seconds.
+constexpr double navSpacing=0.5, flowGraceSeconds=2.0, flowStallSeconds=2.0;
 constexpr int pushPasses = 2, escapeDirections = 16, escapeSteps = 24;
 constexpr double pushSpeed = 4, maxPushStep = 0.125, escapeSpacing = 0.25;
 constexpr double gatePulseRange = 1.0, gatePulseStep = 0.125;

@@ -1,6 +1,7 @@
 ﻿#include "Units.hpp"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 
 namespace {
@@ -71,10 +72,84 @@ Unit* Units::find(UnitId id) {
     auto it=std::lower_bound(units.begin(),units.end(),id,[](const Unit& u,UnitId i){return u.id<i;});
     return it!=units.end() && it->id==id && !it->removed ? &*it : nullptr;
 }
-void Units::move(UnitId id,Vec2 p) {
-    if (!(p.x>=0 && p.y>=0 && p.x<map.width() && p.y<map.height())) return;
-    if (auto u=find(id)) u->target=p;
+NavigationGrid Units::makeGrid(UnitType type) {
+    return {map.width(),map.height(),unitStats(type).radius,
+            [this](Vec2 a,Vec2 b,double r) {return clearPath(a,b,r);}};
 }
+void Units::move(UnitId id,Vec2 p) { moveGroup({id},p); }
+
+bool Units::moveGroup(const std::set<UnitId>& ids,Vec2 p) {
+    if (!(p.x>=0 && p.y>=0 && p.x<map.width() && p.y<map.height())) return true;
+    std::vector<Unit*> followers;
+    for (auto id:ids) if (auto u=find(id)) followers.push_back(u);
+    if (followers.empty()) return true;
+    refreshNavigation();
+    const auto& goal=fields.front().goal; // All three fields describe the same destination.
+    bool changed=!goal || goal->x!=p.x || goal->y!=p.y;
+    std::array<FlowField,typeCount> candidates;
+    if (changed) {
+        for(size_t i=0;i<typeCount;++i) candidates[i].build(grids[i],p);
+    }
+    const auto& requested=changed ? candidates : fields;
+    std::vector<Unit*> reachable;
+    for (auto u:followers) {
+        auto i=static_cast<size_t>(u->type);
+        if(requested[i].guide(grids[i],u->position)) reachable.push_back(u);
+    }
+    if (reachable.empty()) { navStatus="Unreachable order"; return false; }
+    if (changed) {
+        fields=std::move(candidates);
+        for (auto& u:units) u.target.reset();
+    }
+    for (auto u:reachable) {
+        u->target=p;
+        u->waitSeconds=-1;
+        u->bestRemaining=std::numeric_limits<double>::infinity();
+        u->stallSeconds=0;
+        u->checkedRevision=map.walkRevision();
+    }
+    bool all=reachable.size()==followers.size();
+    navStatus=all ? "Route ready" : "Some units unreachable";
+    return all;
+}
+void Units::refreshNavigation() {
+    for(size_t i=0;i<typeCount;++i) {
+        if(grids[i].refresh(map.walkRevision()) && fields[i].goal)
+            fields[i].build(grids[i],*fields[i].goal);
+    }
+}
+std::optional<Vec2> Units::flowWaypoint(Unit& u,double dt) {
+    bool changed=u.checkedRevision!=map.walkRevision();
+    if (changed) {
+        u.checkedRevision=map.walkRevision();
+        u.stallSeconds=0;
+        u.bestRemaining=std::numeric_limits<double>::infinity();
+    }
+    if (changed || u.waitSeconds<0) {
+        auto guide=activeFlow(u.type).guide(navigation(u.type),u.position);
+        if (guide) {
+            if(u.waitSeconds>=0) navStatus="Route restored";
+            u.waitSeconds=-1;
+            if(guide->remaining+0.01<u.bestRemaining) {
+                u.bestRemaining=guide->remaining;
+                u.stallSeconds=0;
+            } else u.stallSeconds+=dt;
+            if(u.stallSeconds<config::flowStallSeconds) return guide->waypoint;
+            u.target.reset();
+            navStatus="Movement blocked";
+            return std::nullopt;
+        }
+        if(u.waitSeconds<0) u.waitSeconds=0;
+    }
+    u.waitSeconds+=dt;
+    if(u.waitSeconds+1e-9>=config::flowGraceSeconds) {
+        u.target.reset();
+        u.waitSeconds=-1;
+        navStatus="Route timed out";
+    } else navStatus="Waiting for route";
+    return std::nullopt;
+}
+
 void Units::stop(UnitId id) { if (auto u=find(id)) u->target.reset(); }
 void Units::remove(UnitId id) { if (auto u=find(id)) u->removed=true; }
 void Units::cleanup() {
@@ -97,17 +172,20 @@ Vec2 Units::slide(Vec2 p,Vec2 delta,double r) const {
 }
 void Units::update(double dt) {
     if (!(dt>0) || !std::isfinite(dt)) return;
+    if (fields.front().goal) refreshNavigation();
     std::vector<Vec2> before;
     std::vector<double> budget(units.size(),std::min(config::pushSpeed*dt,config::maxPushStep));
     for (auto& u:units) {
         before.push_back(u.position);
         if (u.removed || !u.target) continue;
-        Vec2 d=sub(*u.target,u.position);
+        auto waypoint=flowWaypoint(u,dt);
+        if(!waypoint) continue;
+        Vec2 d=sub(*waypoint,u.position);
         double distance=length(d);
-        if (distance<1e-7) { u.target.reset(); continue; }
+        if (distance<1e-7) { if(length(sub(*u.target,u.position))<1e-7) u.target.reset(); continue; }
         u.facing=mul(d,1/distance);
         Vec2 next=slide(u.position,mul(u.facing,std::min(distance,unitStats(u.type).speed*dt)),unitStats(u.type).radius);
-        if (length(sub(next,u.position))<1e-7 || length(sub(*u.target,next))<1e-7) u.target.reset();
+        if (length(sub(*u.target,next))<1e-7) u.target.reset();
         u.position=next;
     }
     auto push=[&](std::size_t i,Vec2 axis,double amount) {

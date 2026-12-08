@@ -1,0 +1,177 @@
+﻿#include "Units.hpp"
+#include <cassert>
+#include <cmath>
+#include <iostream>
+
+namespace {
+constexpr UnitType types[]={UnitType::baseunit1,UnitType::baseunit2,UnitType::baseunit3};
+constexpr auto medium=UnitType::baseunit2;
+constexpr double tick=1./60;
+struct Scene {
+    Map map;
+    BuildingManager buildings{map};
+    Units units{map,buildings};
+};
+void barrier(Scene& s,int width,bool rotated=false) {
+    for(int k=0;k<64;++k) if(k<39 || k>=39+width)
+        s.map.setTerrain(rotated ? Cell{k,45} : Cell{45,k},Terrain::Blocked);
+}
+void finish(Scene& s,Vec2 goal) {
+    for(int i=0;i<1600 && s.units.all()[0].target;++i) {
+        s.units.update(tick);
+        auto p=s.units.all()[0].position;
+        assert(s.units.clearPath(p,p,unitStats(s.units.all()[0].type).radius));
+    }
+    auto& u=s.units.all()[0];
+    assert(!u.target && std::hypot(u.position.x-goal.x,u.position.y-goal.y)<1e-6);
+}
+void corridors() {
+    for(bool rotated:{false,true}) for(int width:{1,2,3}) for(auto type:types) {
+        Scene s;
+        barrier(s,width,rotated);
+        Vec2 a{40.15,36.75},b{50.15,36.75};
+        if(rotated) { std::swap(a.x,a.y); std::swap(b.x,b.y); }
+        auto id=s.units.spawn(type,a);
+        assert(id);
+        bool accepted=s.units.moveGroup({id},b);
+        assert(accepted==(width>=2*unitStats(type).radius));
+        if(accepted) finish(s,b);
+    }
+}
+void fieldCosts() {
+    Scene s;
+    const double r=unitStats(medium).radius;
+    NavigationGrid grid(64,64,r,[&](Vec2 a,Vec2 b,double radius) {
+        return s.units.clearPath(a,b,radius);
+    });
+    assert(grid.refresh(s.map.walkRevision()) && !grid.refresh(s.map.walkRevision()));
+    FlowField f;
+    f.build(grid,{40,40});
+    assert(grid.columns==129 && grid.rows==129 && f.distance[f.root]==0 && f.next[f.root]==-1);
+    assert(std::abs(f.distance[grid.index(82,81)]-.5*(1+std::sqrt(2.)))<1e-8);
+    for(int i=0;i<int(f.next.size());++i) if(f.next[i]>=0) {
+        int j=f.next[i];
+        bool matched=false;
+        for(int d=0;d<8;++d) if((grid.edges[i] & (1<<d)) && grid.neighbor(i,d)==j) {
+            matched=std::abs(f.distance[j]+grid.cost(d)-f.distance[i])<1e-8;
+        }
+        assert(matched && f.distance[j]<f.distance[i] && grid.clear(grid.point(i),grid.point(j)));
+    }
+    std::cout<<"Flow: "<<f.next.size()<<" nodes, grid "<<grid.buildMs<<" ms, Dijkstra "<<f.buildMs<<" ms\n";
+}
+void dynamicRoute(UnitType type) {
+    Scene s;
+    barrier(s,1+static_cast<int>(type));
+    Vec2 goal{50.1,40};
+    auto id=s.units.spawn(type,{41.3,40});
+    assert(id && s.units.moveGroup({id},goal));
+    assert(!s.units.moveGroup({id},{45.5,37.5}) && s.units.all()[0].target);
+    assert(s.units.place(BuildingType::Gate,{45,39}));
+    auto gate=s.map.buildingAt({45,39});
+    for(int i=0;i<60;++i) s.units.update(tick);
+    assert(s.units.all()[0].waitSeconds>0.99 && s.units.all()[0].target);
+    double time=s.units.activeFlow(type).buildMs;
+    s.units.update(tick);
+    assert(s.units.activeFlow(type).buildMs==time);
+    assert(s.units.toggleGate(gate));
+    finish(s,goal);
+    Vec2 back{41.3,40};
+    s.units.move(id,back);
+    assert(s.units.toggleGate(gate));
+    for(int i=0;i<119;++i) {
+        if(i==50) assert(s.units.paint({1,1},Terrain::Blocked));
+        s.units.update(tick);
+    }
+    assert(s.units.all()[0].target);
+    s.units.update(tick);
+    assert(!s.units.all()[0].target);
+    assert(s.units.toggleGate(gate));
+    s.units.update(tick);
+    assert(!s.units.all()[0].target);
+    s.units.move(id,back);
+    assert(s.units.toggleGate(gate));
+    // Another opening becomes available; take the alternate route.
+    for(int y=47;y<50;++y) s.units.paint({45,y},Terrain::Walkable);
+    finish(s,back);
+    for(int y=47;y<50;++y) assert(s.units.paint({45,y},Terrain::Blocked));
+    assert(s.units.toggleGate(gate)); // Open, issue a route, close again.
+    s.units.move(id,goal);
+    assert(s.units.toggleGate(gate));
+    s.units.update(tick);
+    assert(s.units.all()[0].waitSeconds>0 && s.buildings.remove(gate));
+    s.buildings.cleanup();
+    finish(s,goal);
+}
+void cornersAndDisplacement(UnitType type) {
+    int width=1+static_cast<int>(type);
+    Scene s;
+    // Carve an L-shaped two-cell passage in a solid block.
+    for (int y=31;y<=45;++y) for (int x=30;x<=44;++x) {
+        bool vertical=x>=32 && x<32+width && y>=33 && y<41+width;
+        bool horizontal=y>=41 && y<41+width && x>=32 && x<=42;
+        s.map.setTerrain({x,y}, vertical || horizontal ? Terrain::Walkable : Terrain::Blocked);
+    }
+    Vec2 goal{41.55,41+width*0.5-.04};
+    auto id=s.units.spawn(type,{32+width*0.5+.04,34.51});
+    assert(id && s.units.moveGroup({id},goal));
+    finish(s,goal);
+
+    Scene pushed;
+    auto follower=pushed.units.spawn(type,{40.2,36.2});
+    Vec2 end{50.3,35.7};
+    barrier(pushed,width);
+    assert(pushed.units.moveGroup({follower},end));
+    assert(pushed.units.paint({40,36},Terrain::Blocked));
+    finish(pushed,end);
+
+    Scene free;
+    auto closeId=free.units.spawn(type,{37.01,38.07});
+    assert(free.units.moveGroup({closeId},{37.012,38.071}));
+    free.units.update(tick);
+    assert(!free.units.all()[0].target && std::abs(free.units.all()[0].position.x-37.012)<1e-8);
+}
+void mixedRoutes() {
+    Scene s;
+    barrier(s,1); // One-cell opening at y=39. A wider detour opens later.
+    std::set<UnitId> group;
+    for(int i=0;i<3;++i) group.insert(s.units.spawn(types[i],{40.,39.5+i*3}));
+    assert(!group.count(0));
+    Vec2 goal{52,39.5};
+    assert(!s.units.moveGroup(group,goal)); // Only the small unit can accept.
+    for(int i=0;i<3;++i) assert(s.units.all()[i].target.has_value()==(i==0));
+    for(int y=48;y<51;++y) assert(s.units.paint({45,y},Terrain::Walkable));
+    assert(s.units.moveGroup(group,goal));
+    bool crossed[3]={};
+    for(int t=0;t<1500;++t) {
+        s.units.update(tick);
+        for(int i=0;i<3;++i) {
+            const auto& u=s.units.all()[i];
+            auto r=unitStats(u.type).radius;
+            assert(s.units.clearPath(u.position,u.position,r));
+            assert(std::hypot(u.velocity.x,u.velocity.y)<=unitStats(u.type).speed+config::pushSpeed+1e-5);
+            if(u.position.x>=45 && u.position.x<=46) {
+                if(i==0) assert(u.position.y>=39+r && u.position.y<=40-r);
+                else assert(u.position.y>=48+r && u.position.y<=51-r);
+                crossed[i]=true;
+            }
+        }
+    }
+    assert(crossed[0] && crossed[1] && crossed[2]);
+    for(auto type:types) std::cout<<unitStats(type).name<<" grid "<<s.units.navigation(type).buildMs
+        <<" ms, field "<<s.units.activeFlow(type).buildMs<<" ms\n";
+}
+void orders() {
+    Scene s;
+    auto a=s.units.spawn(medium,{41,40}),b=s.units.spawn(medium,{43,40});
+    auto small=s.units.spawn(UnitType::baseunit1,{45,40});
+    assert(a && b && small && s.units.moveGroup({a,b,small},{50,44}));
+    assert(s.units.moveGroup({b},{50,46}));
+    assert(!s.units.all()[0].target && s.units.all()[1].target->y==46 && !s.units.all()[2].target);
+    s.units.stop(b);
+    s.units.remove(small);
+    s.units.cleanup();
+    s.units.update(tick);
+    assert(!s.units.all()[1].target && s.units.all().size()==2);
+}
+}
+void testFlow() { fieldCosts(); corridors(); for(auto type:types) { dynamicRoute(type); cornersAndDisplacement(type); } mixedRoutes(); orders(); }

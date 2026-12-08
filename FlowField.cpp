@@ -1,0 +1,102 @@
+﻿#include "FlowField.hpp"
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <limits>
+#include <queue>
+#include <utility>
+
+namespace {
+using Clock=std::chrono::steady_clock;
+constexpr int dx[]={1,1,0,-1,-1,-1,0,1};
+constexpr int dy[]={0,1,1,1,0,-1,-1,-1};
+constexpr double infinity=std::numeric_limits<double>::infinity();
+double gap(Vec2 a,Vec2 b) { return std::hypot(a.x-b.x,a.y-b.y); }
+template<class Visit>
+void nearby(const NavigationGrid& grid,Vec2 p,Visit visit) {
+    int cx=int(std::round(p.x/config::navSpacing)),cy=int(std::round(p.y/config::navSpacing));
+    for (int y=std::max(0,cy-2);y<=std::min(grid.rows-1,cy+2);++y)
+        for (int x=std::max(0,cx-2);x<=std::min(grid.columns-1,cx+2);++x)
+            visit(grid.index(x,y));
+}
+}
+NavigationGrid::NavigationGrid(int width,int height,double r,Sweep test)
+    : columns(int(width/config::navSpacing)+1),rows(int(height/config::navSpacing)+1),
+      radius(r),sweep(std::move(test)) {}
+Vec2 NavigationGrid::point(int i) const {
+    return {(i%columns)*config::navSpacing,(i/columns)*config::navSpacing};
+}
+int NavigationGrid::neighbor(int i,int d) const { return i+dx[d]+dy[d]*columns; }
+double NavigationGrid::cost(int d) const { return config::navSpacing*((d%2) ? std::sqrt(2.) : 1.); }
+bool NavigationGrid::refresh(std::uint64_t version) {
+    if (revision==version) return false;
+    auto start=Clock::now();
+    int n=columns*rows;
+    walkable.resize(n);
+    edges.assign(n,0);
+    for(int i=0;i<n;++i) walkable[i]=clear(point(i),point(i));
+    for(int i=0;i<n;++i) if(walkable[i]) {
+        // Test each undirected edge once. The reverse direction is d+4.
+        for(int d=0;d<4;++d) {
+            int x=i%columns+dx[d],y=i/columns+dy[d];
+            if(x<0 || x>=columns || y>=rows) continue;
+            int j=neighbor(i,d);
+            if(walkable[j] && clear(point(i),point(j))) {
+                edges[i] |= static_cast<unsigned char>(1<<d);
+                edges[j] |= static_cast<unsigned char>(1<<(d+4));
+            }
+        }
+    }
+    revision=version;
+    buildMs=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+    return true;
+}
+void FlowField::build(const NavigationGrid& grid,Vec2 destination) {
+    auto start=Clock::now();
+    goal=destination;
+    root=-1;
+    distance.assign(grid.walkable.size(),infinity);
+    next.assign(distance.size(),-1);
+    double nearest=infinity;
+    if(grid.clear(destination,destination)) nearby(grid,destination,[&](int i) {
+        double d=gap(grid.point(i),destination);
+        if(grid.walkable[i] && d<nearest && grid.clear(grid.point(i),destination)) {
+            root=i; nearest=d;
+        }
+    });
+    using Entry=std::pair<double,int>;
+    std::priority_queue<Entry,std::vector<Entry>,std::greater<Entry>> queue;
+    if(root>=0) { distance[root]=0; queue.emplace(0,root); }
+    while(!queue.empty()) {
+        auto [length,i]=queue.top(); queue.pop();
+        if(length!=distance[i]) continue;
+        for(int d=0;d<8;++d) if(grid.edges[i] & (1<<d)) {
+            int j=grid.neighbor(i,d);
+            double candidate=length+grid.cost(d);
+            if(candidate<distance[j]) {
+                distance[j]=candidate;
+                next[j]=i;
+                queue.emplace(candidate,j);
+            }
+        }
+    }
+    buildMs=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+}
+std::optional<Guidance> FlowField::guide(const NavigationGrid& grid,Vec2 p) const {
+    if(root<0) return std::nullopt;
+    if(grid.clear(p,*goal)) return Guidance{*goal,gap(p,*goal)};
+    int best=-1;
+    double score=infinity;
+    nearby(grid,p,[&](int i) {
+        if(!std::isfinite(distance[i])) return;
+        double candidate=gap(p,grid.point(i))+distance[i];
+        if(candidate>score+1e-8) return;
+        if(best>=0 && std::abs(candidate-score)<=1e-8 && distance[i]>=distance[best]) return;
+        if(grid.clear(p,grid.point(i))) { best=i; score=candidate; }
+    });
+    if(best<0) return std::nullopt;
+    int hop=next[best];
+    Vec2 waypoint=grid.point(best);
+    if(hop>=0 && grid.clear(p,grid.point(hop))) waypoint=grid.point(hop);
+    return Guidance{waypoint,score+gap(grid.point(root),*goal)};
+}

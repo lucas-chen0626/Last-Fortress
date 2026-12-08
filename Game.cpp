@@ -99,6 +99,10 @@ void Game::handle(const ALLEGRO_EVENT& e) {
         case ALLEGRO_KEY_T: if (!dragging) for (auto id:selectedUnits) units.stop(id); break;
         case ALLEGRO_KEY_Y: showBodies=!showBodies; break;
         case ALLEGRO_KEY_U: showRadii=!showRadii; break;
+        case ALLEGRO_KEY_OPENBRACE:
+            debugType=static_cast<UnitType>((static_cast<int>(debugType)+1)%3);
+            break;
+        case ALLEGRO_KEY_P: showFlow=!showFlow; break;
         case ALLEGRO_KEY_I: showGoals=!showGoals; break;
         case ALLEGRO_KEY_DELETE:
             if (!dragging) {
@@ -155,7 +159,7 @@ void Game::handle(const ALLEGRO_EVENT& e) {
         if (e.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN && tool != terrainTool) {
             Cell cell = Map::worldToCell(camera.toWorld(mouse));
             if (e.mouse.button == clearButton && tool==selectTool) {
-                for (auto id:selectedUnits) units.move(id,camera.toWorld(mouse));
+                rejected=!units.moveGroup(selectedUnits,camera.toWorld(mouse));
             } else if (e.mouse.button == clearButton) {
                 tool = selectTool;
                 rejected = false;
@@ -244,6 +248,7 @@ void Game::render() {
         }
     }
     int count = drawBuildings();
+    if (showFlow) drawFlow();
     drawUnits();
     drawTools();
     ++frameCount;
@@ -263,12 +268,19 @@ void Game::render() {
     if (selectedUnits.size()==1) {
         for (const auto& unit:units.all()) if (selectedUnits.count(unit.id)) {
             label << " | " << unitStats(unit.type).name << " #" << unit.id
-                  << (unit.target ? " Moving" : " Idle") << " | HP " << unit.hp()
+                  << (unit.target && unit.waitSeconds>=0 ? " Waiting" : unit.target ? " Moving" : " Idle") << " | HP " << unit.hp()
                   << " | speed " << std::fixed << std::setprecision(2)
                   << std::hypot(unit.velocity.x,unit.velocity.y);
             break;
         }
     }
+    if (showFlow) {
+        const auto& nav=units.navigation(debugType);
+        label << " | Flow " << unitStats(debugType).name << " " << config::navSpacing << " / " << nav.walkable.size() << " nodes"
+              << std::fixed << std::setprecision(1) << " | grid " << nav.buildMs
+              << " ms / field " << units.activeFlow(debugType).buildMs << " ms";
+    }
+    if (showFlow || rejected) label << " | " << units.navigationStatus();
     if (rejected) label << " | Action blocked";
     if (inside) {
         Vec2 world = camera.toWorld(mouse);
@@ -350,6 +362,36 @@ void Game::finishSelection() {
         auto id=map.buildingAt(Map::worldToCell(b));
         if (buildings.find(id)) selected=id;
     }
+}
+
+void Game::drawFlow() const {
+    const auto& navigation=units.navigation(debugType);
+    const auto& field=units.activeFlow(debugType);
+    if (!field.goal || navigation.revision!=map.walkRevision()) return;
+    const auto arrows=al_map_rgb(114,238,245);
+    double step=camera.toScreen({config::navSpacing,0}).x-camera.toScreen({0,0}).x;
+    int stride=std::max(1,int(std::ceil(14/step)));
+    for (int y=0;y<navigation.rows;y+=stride) for (int x=0;x<navigation.columns;x+=stride) {
+        int i=navigation.index(x,y);
+        Vec2 p=camera.toScreen(navigation.point(i));
+        if(p.x<0 || p.x>=config::width || p.y<0 || p.y>=config::height) continue;
+        float sx=float(p.x),sy=float(p.y);
+        int j=field.next[i];
+        if (j<0) {
+            if(i!=field.root) al_draw_filled_circle(sx,sy,2,navigation.walkable[i] ?
+                al_map_rgb(245,171,70) : al_map_rgb(84,31,48));
+            continue;
+        }
+        Vec2 q=camera.toScreen(navigation.point(j));
+        double length=std::hypot(q.x-p.x,q.y-p.y);
+        float dx=float((q.x-p.x)/length),dy=float((q.y-p.y)/length);
+        float ex=sx+6*dx,ey=sy+6*dy;
+        al_draw_line(sx-3*dx,sy-3*dy,ex,ey,arrows,1);
+        al_draw_line(ex,ey,ex-3*dx+2*dy,ey-3*dy-2*dx,arrows,1);
+        al_draw_line(ex,ey,ex-3*dx-2*dy,ey-3*dy+2*dx,arrows,1);
+    }
+    Vec2 target=camera.toScreen(*field.goal);
+    al_draw_circle(float(target.x),float(target.y),7,al_map_rgb(255,219,90),2);
 }
 
 void Game::drawUnits() const {

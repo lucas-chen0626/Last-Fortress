@@ -20,6 +20,9 @@ private:
     void paint();
     void render();
     int drawBuildings() const;
+    bool showFlow=false;
+    UnitType debugType=UnitType::baseunit2;
+    void drawFlow() const;
     void drawUnits() const;
     void finishSelection();
     void drawTools() const;

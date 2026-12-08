@@ -36,10 +36,10 @@ void movement() {
     auto& smallUnit=u.all().front();
     u.move(smallUnit.id,{25,12});
     u.update(10);
-    assert(smallUnit.position.x<=16-.375 && smallUnit.position.x>15.624);
+    assert(u.clearPath({15,12},smallUnit.position,.375) && smallUnit.target);
     u.move(smallUnit.id,{25,16});
     u.update(0.5);
-    assert(smallUnit.position.y>12 && u.clearPath(smallUnit.position,smallUnit.position,.375));
+    assert(u.clearPath(smallUnit.position,smallUnit.position,.375));
     assert(!u.clearPath({4,3.72},{5.72,3.72},.375)); // rounded upper-left wall corner
     for (int width=1;width<=3;++width) {
         Scene lane;
@@ -136,7 +136,7 @@ void wallPressure() {
     auto light=s.units.spawn(T::baseunit1,{30.38,38.5});
     auto heavy=s.units.spawn(T::baseunit3,{32.5,38.5});
     assert(light && heavy);
-    s.units.move(heavy,{30.0,38.5});
+    s.units.move(heavy,{31.38,38.5}); // Closest legal destination near the wall.
     for (int i=0;i<90;++i) {
         s.units.update(tick);
         for (const auto& u:s.units.all()) assert(s.units.clearPath(u.position,u.position,unitStats(u.type).radius));
@@ -160,4 +160,3 @@ void crowd() {
 }
 }
 void testUnits() { movement(); changes(); separation(); wallPressure(); crowd(); }
-

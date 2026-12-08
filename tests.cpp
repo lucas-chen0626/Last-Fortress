@@ -118,7 +118,9 @@ void testManager() {
 }
 
 void testUnits();
+void testFlow();
 int main() {
+    testFlow();
     testUnits();
     testManager();
     testBuildings();
