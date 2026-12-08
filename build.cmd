@@ -1,0 +1,29 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+if not exist build mkdir build
+set "sdk=%cd%\build\sdk\build\native"
+if not exist "%sdk%\v143\x64\lib\allegro_primitives.lib" (
+    if not exist build\allegro-sdk.zip (
+        curl.exe -fLsS -o build\sdk-download.tmp https://api.nuget.org/v3-flatcontainer/allegro/5.2.11.3/allegro.5.2.11.3.nupkg || exit /b 1
+        move /y build\sdk-download.tmp build\allegro-sdk.zip >nul || exit /b 1
+    )
+    if not exist build\sdk mkdir build\sdk
+    tar -xf build\allegro-sdk.zip -C build\sdk build/native/include build/native/v143/x64 || exit /b 1
+)
+set "finder=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+"%finder%" -latest -products * -version "[17.0,18.0)" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath > build\vsdir.txt
+set "vsdir="
+set /p vsdir=<build\vsdir.txt
+if not defined vsdir (
+    echo Visual Studio 2022 C++ x64 tools required.
+    exit /b 1
+)
+call "%vsdir%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 >nul || exit /b 1
+pushd build
+set "flags=/nologo /std:c++17 /EHsc /utf-8 /W4 /MD"
+cl %flags% ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\UnitTests.cpp ..\tests.cpp /Fe:logic-tests.exe || exit /b 1
+logic-tests.exe || exit /b 1
+cl %flags% /external:I"%sdk%\include" /external:W0 ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\Game.cpp ..\main.cpp /Fe:LastFortress.exe /link /LIBPATH:"%sdk%\v143\x64\lib" allegro.lib allegro_primitives.lib allegro_font.lib || exit /b 1
+for %%a in (allegro allegro_primitives allegro_font) do copy /y "%sdk%\v143\x64\bin\%%a-5.2.dll" . >nul || exit /b 1
+popd

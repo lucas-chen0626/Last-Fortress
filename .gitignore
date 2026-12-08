@@ -1,0 +1,9 @@
+﻿# Build artifacts
+/build/
+*.exe
+*.obj
+*.o
+*.pdb
+
+# Local research and AI prompts
+/prompt/

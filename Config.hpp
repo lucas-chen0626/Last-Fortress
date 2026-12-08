@@ -1,0 +1,18 @@
+﻿#pragma once
+
+namespace config {
+constexpr int columns = 64, rows = 64;
+constexpr int width = 1280, height = 720;
+constexpr double hz = 60;
+
+// Camera tuning: world units/second, screen pixels, and pixels/world unit.
+constexpr double scrollSpeed = 16;
+constexpr double dragSensitivity = 1.0; // Screen travel per pixel of mouse motion.
+constexpr double initialScale = 32;
+constexpr double minScale = 8, maxScale = 96, zoomStep = 1.25;
+constexpr int edgePixels = 100;
+// Local movement tuning, in world units and seconds.
+constexpr int pushPasses = 2, escapeDirections = 16, escapeSteps = 24;
+constexpr double pushSpeed = 4, maxPushStep = 0.125, escapeSpacing = 0.25;
+constexpr double gatePulseRange = 1.0, gatePulseStep = 0.125;
+}

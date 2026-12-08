@@ -1,0 +1,29 @@
+﻿#pragma once
+#include "Building.hpp"
+#include <map>
+#include <memory>
+
+class BuildingManager {
+public:
+    explicit BuildingManager(Map& map) : map_(map) {}
+    ~BuildingManager();
+    BuildingManager(const BuildingManager&) = delete;
+    BuildingManager& operator=(const BuildingManager&) = delete;
+    bool canPlace(BuildingType type, Cell anchor) const;
+    BuildingId place(BuildingType type, Cell anchor);
+    const Building* find(BuildingId id) const;
+    bool toggleGate(BuildingId id);
+    bool remove(BuildingId id);
+    void update(double seconds);
+    void cleanup();
+    template<class Visit> void forEachAlive(Visit visit) const {
+        for (const auto& entry : objects)
+            if (entry.second->state() == BuildingState::Alive)
+                visit(static_cast<const Building&>(*entry.second));
+    }
+private:
+    void release(const Building& building);
+    Map& map_;
+    std::map<BuildingId,std::unique_ptr<Building>> objects;
+    BuildingId nextId = 1;
+};

@@ -1,0 +1,35 @@
+﻿#include "Camera.hpp"
+#include <algorithm>
+#include <cmath>
+
+Camera::Camera(Vec2 viewportPixels, Vec2 worldSize) : viewport(viewportPixels), bounds(worldSize) {
+    constrain();
+}
+Vec2 Camera::toScreen(Vec2 p) const { return {(p.x-origin.x)*scale, (p.y-origin.y)*scale}; }
+Vec2 Camera::toWorld(Vec2 p) const { return {p.x/scale + origin.x, p.y/scale + origin.y}; }
+
+void Camera::constrain() {
+    auto axis = [](double position, double remaining) {
+        return remaining < 0 ? remaining / 2 : std::clamp(position, 0.0, remaining);
+    };
+    origin.x = axis(origin.x, bounds.x - viewport.x / scale);
+    origin.y = axis(origin.y, bounds.y - viewport.y / scale);
+}
+void Camera::move(Vec2 direction, double seconds) {
+    double length = std::hypot(direction.x, direction.y);
+    if (length == 0) return;
+    origin.x += direction.x / length * config::scrollSpeed * seconds;
+    origin.y += direction.y / length * config::scrollSpeed * seconds;
+    constrain();
+}
+void Camera::drag(Vec2 pixels) {
+    origin.x += pixels.x * config::dragSensitivity / scale;
+    origin.y += pixels.y * config::dragSensitivity / scale;
+    constrain();
+}
+void Camera::zoom(Vec2 anchor, double factor) {
+    Vec2 before = toWorld(anchor);
+    scale = std::clamp(scale * factor, config::minScale, config::maxScale);
+    origin = {before.x - anchor.x / scale, before.y - anchor.y / scale};
+    constrain();
+}
