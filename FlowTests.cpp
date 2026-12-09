@@ -160,6 +160,48 @@ void mixedRoutes() {
     for(auto type:types) std::cout<<unitStats(type).name<<" grid "<<s.units.navigation(type).buildMs
         <<" ms, field "<<s.units.activeFlow(type).buildMs<<" ms\n";
 }
+void localEquivalence() {
+    Scene s;
+    const Vec2 goal{33,42};
+    for(auto type:types) {
+        auto sweep=[&](Vec2 a,Vec2 b,double r){return s.units.clearPath(a,b,r);};
+        double radius=unitStats(type).radius;
+        NavigationGrid local(64,64,radius,sweep), full(64,64,radius,sweep);
+        auto check=[&] {
+            assert(local.refresh(s.map) && full.refresh(s.map.walkRevision()));
+            assert(local.walkable==full.walkable && local.edges==full.edges);
+            FlowField a,b;
+            a.build(local,goal); b.build(full,goal);
+            // Identical graph traversal and tie ordering allow an exact comparison.
+            assert(a.root==b.root && a.distance==b.distance && a.next==b.next);
+            assert(!local.refresh(s.map));
+        };
+        check();
+        for(auto kind:{BuildingType::Size1,BuildingType::Size2,BuildingType::Size3,BuildingType::Size4}) {
+            auto left=s.buildings.place(kind,{0,0});
+            auto adjacent=s.buildings.place(kind,{buildingTemplate(kind).size,0});
+            assert(left && adjacent);
+            assert(s.units.paint({63,63},Terrain::Blocked));
+            check();
+            assert(s.buildings.remove(left));
+            assert(!local.refresh(s.map));
+            s.buildings.cleanup(); check();
+            assert(s.buildings.remove(adjacent));
+            s.buildings.cleanup();
+            assert(s.units.paint({63,63},Terrain::Walkable));
+            check();
+        }
+        auto gate=s.buildings.place(BuildingType::Gate,{41,41});
+        assert(gate); check();
+        assert(s.buildings.toggleGate(gate)); check();
+        assert(s.buildings.toggleGate(gate)); check();
+        assert(s.buildings.remove(gate)); s.buildings.cleanup(); check();
+        for(auto terrain:{Terrain::Blocked,Terrain::Walkable}) {
+            for(int y=0;y<64;y+=3) for(int x=0;x<64;x+=3) s.map.setTerrain({x,y},terrain);
+            check();
+        }
+    }
+}
 void orders() {
     Scene s;
     auto a=s.units.spawn(medium,{41,40}),b=s.units.spawn(medium,{43,40});
@@ -174,4 +216,4 @@ void orders() {
     assert(!s.units.all()[1].target && s.units.all().size()==2);
 }
 }
-void testFlow() { fieldCosts(); corridors(); for(auto type:types) { dynamicRoute(type); cornersAndDisplacement(type); } mixedRoutes(); orders(); }
+void testFlow() { localEquivalence(); fieldCosts(); corridors(); for(auto type:types) { dynamicRoute(type); cornersAndDisplacement(type); } mixedRoutes(); orders(); }

@@ -21,6 +21,8 @@ public:
     bool canBuild(Cell c) const;
     bool terrainWalkable(Cell c) const;
     std::uint64_t walkRevision() const { return revision; }
+    // Each consumer can catch up independently, even after missing several revisions.
+    std::uint64_t cellWalkRevision(int x,int y) const { return changedAt[y*width()+x]; }
     static Cell worldToCell(Vec2 world);
     static Vec2 cellCenter(Cell cell);
     bool isInside(Cell cell) const;
@@ -34,5 +36,7 @@ private:
     struct Occupant { BuildingId id = 0; bool blocks = false; };
     std::vector<Terrain> terrain;
     std::vector<Occupant> occupancy;
+    std::vector<std::uint64_t> changedAt;
+    void recordWalkChange(Cell anchor,int side);
     std::uint64_t revision = 0;
 };

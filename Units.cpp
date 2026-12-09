@@ -114,7 +114,7 @@ bool Units::moveGroup(const std::set<UnitId>& ids,Vec2 p) {
 }
 void Units::refreshNavigation() {
     for(size_t i=0;i<typeCount;++i) {
-        if(grids[i].refresh(map.walkRevision()) && fields[i].goal)
+        if(grids[i].refresh(map) && fields[i].goal)
             fields[i].build(grids[i],*fields[i].goal);
     }
 }

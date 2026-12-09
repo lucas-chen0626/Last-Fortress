@@ -17,7 +17,7 @@ BuildingId BuildingManager::place(BuildingType type, Cell a) {
     b.footprint().forEachCell([&](Cell c) {
         map_.occupancy[c.y*map_.width()+c.x] = {b.id(),b.blocksMovement()};
     });
-    if (b.blocksMovement()) ++map_.revision;
+    if (b.blocksMovement()) map_.recordWalkChange(b.footprint().anchor(),b.footprint().size());
     return nextId++; // Unsigned wrap leaves zero as a permanent exhausted sentinel.
 }
 const Building* BuildingManager::find(BuildingId id) const {
@@ -33,7 +33,7 @@ bool BuildingManager::toggleGate(BuildingId id) {
     b.footprint().forEachCell([&](Cell c) {
         map_.occupancy[c.y*map_.width()+c.x].blocks = b.blocksMovement();
     });
-    ++map_.revision;
+    map_.recordWalkChange(b.footprint().anchor(),b.footprint().size());
     return true;
 }
 bool BuildingManager::remove(BuildingId id) {
@@ -47,7 +47,7 @@ void BuildingManager::release(const Building& b) {
         auto& occupant = map_.occupancy[c.y*map_.width()+c.x];
         if (occupant.id == b.id()) occupant = {};
     });
-    if (b.blocksMovement()) ++map_.revision;
+    if (b.blocksMovement()) map_.recordWalkChange(b.footprint().anchor(),b.footprint().size());
 }
 void BuildingManager::update(double seconds) {
     for (auto& entry : objects)

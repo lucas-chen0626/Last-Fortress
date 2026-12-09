@@ -9,7 +9,8 @@ class NavigationGrid {
 public:
     using Sweep = std::function<bool(Vec2,Vec2,double)>;
     NavigationGrid(int width,int height,double radius,Sweep test);
-    bool refresh(std::uint64_t revision);
+    bool refresh(std::uint64_t revision); // Full rebuild when only a version is available.
+    bool refresh(const Map& map);
     int index(int x,int y) const { return y*columns+x; }
     Vec2 point(int i) const;
     int neighbor(int i,int direction) const;

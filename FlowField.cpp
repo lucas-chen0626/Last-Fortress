@@ -51,6 +51,57 @@ bool NavigationGrid::refresh(std::uint64_t version) {
     buildMs=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
     return true;
 }
+bool NavigationGrid::refresh(const Map& map) {
+    const auto version=map.walkRevision();
+    if(revision==version) return false;
+    if(!revision || *revision>version) return refresh(version);
+    auto start=Clock::now();
+    std::vector<unsigned char> marked(edges.size(),0);
+    std::vector<int> dirty;
+    // Merge horizontal runs before dilation. Keep distant edits separate.
+    // The radius covers node tests; one extra lattice step along BOTH axes
+    // covers the origins of diagonal and cross-boundary edge sweeps.
+    const double pad=radius+config::navSpacing;
+    for(int y=0;y<map.height();++y) {
+        for(int x=0;x<map.width();) {
+            if(map.cellWalkRevision(x,y)<=*revision) { ++x; continue; }
+            int begin=x++;
+            while(x<map.width() && map.cellWalkRevision(x,y)>*revision) ++x;
+            int x0=std::max(0,int(std::floor((begin-pad)/config::navSpacing)));
+            int x1=std::min(columns-1,int(std::ceil((x+pad)/config::navSpacing)));
+            int y0=std::max(0,int(std::floor((y-pad)/config::navSpacing)));
+            int y1=std::min(rows-1,int(std::ceil((y+1+pad)/config::navSpacing)));
+            for(int row=y0;row<=y1;++row) for(int col=x0;col<=x1;++col) {
+                int i=index(col,row);
+                if(!marked[i]) { dirty.push_back(i); marked[i]=1; }
+            }
+            if(dirty.size()>edges.size()/2) {
+                refresh(version);
+                buildMs=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+                return true;
+            }
+        }
+    }
+    for(int i:dirty) walkable[i]=clear(point(i),point(i));
+    for(int i:dirty) {
+        for(int d=0;d<4;++d) {
+            int x=i%columns+dx[d],y=i/columns+dy[d];
+            if(x<0 || x>=columns || y>=rows) continue;
+            int j=neighbor(i,d);
+            auto forward=static_cast<unsigned char>(1<<d);
+            auto backward=static_cast<unsigned char>(1<<(d+4));
+            if(walkable[i] && walkable[j] && clear(point(i),point(j))) {
+                edges[i]|=forward; edges[j]|=backward;
+            } else {
+                edges[i]&=static_cast<unsigned char>(~forward);
+                edges[j]&=static_cast<unsigned char>(~backward);
+            }
+        }
+    }
+    revision=version;
+    buildMs=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+    return true;
+}
 void FlowField::build(const NavigationGrid& grid,Vec2 destination) {
     auto start=Clock::now();
     goal=destination;
