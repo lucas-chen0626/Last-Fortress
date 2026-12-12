@@ -106,8 +106,6 @@ void FlowField::build(const NavigationGrid& grid,Vec2 destination) {
     auto start=Clock::now();
     goal=destination;
     root=-1;
-    distance.assign(grid.walkable.size(),infinity);
-    next.assign(distance.size(),-1);
     double nearest=infinity;
     if(grid.clear(destination,destination)) nearby(grid,destination,[&](int i) {
         double d=gap(grid.point(i),destination);
@@ -115,15 +113,33 @@ void FlowField::build(const NavigationGrid& grid,Vec2 destination) {
             root=i; nearest=d;
         }
     });
+    std::vector<FlowSeed> seeds;
+    if(root>=0) seeds.push_back({root,0,destination});
+    build(grid,seeds,grid,1);
+    goal=destination;
+    buildMs=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+}
+void FlowField::build(const NavigationGrid& grid,const std::vector<FlowSeed>& seeds,
+                      const NavigationGrid& physical,double multiplier,bool stopAtPhysical) {
+    auto start=Clock::now();
+    distance.assign(grid.walkable.size(),infinity);
+    next.assign(distance.size(),-1);
+    endpoints.resize(distance.size());
+    root=seeds.empty() ? -1 : seeds.front().node;
+    goal=seeds.empty() ? std::optional<Vec2>{} : seeds.front().endpoint;
     using Entry=std::pair<double,int>;
     std::priority_queue<Entry,std::vector<Entry>,std::greater<Entry>> queue;
-    if(root>=0) { distance[root]=0; queue.emplace(0,root); }
+    for(const auto& seed:seeds) if(seed.cost<distance[seed.node]) {
+        distance[seed.node]=seed.cost;
+        endpoints[seed.node]=seed.endpoint;
+        queue.emplace(seed.cost,seed.node);
+    }
     while(!queue.empty()) {
         auto [length,i]=queue.top(); queue.pop();
-        if(length!=distance[i]) continue;
+        if(length!=distance[i] || (stopAtPhysical && physical.walkable[i])) continue;
         for(int d=0;d<8;++d) if(grid.edges[i] & (1<<d)) {
             int j=grid.neighbor(i,d);
-            double candidate=length+grid.cost(d);
+            double candidate=length+grid.cost(d)*((physical.edges[i] & (1<<d)) ? 1. : multiplier);
             if(candidate<distance[j]) {
                 distance[j]=candidate;
                 next[j]=i;
@@ -150,4 +166,31 @@ std::optional<Guidance> FlowField::guide(const NavigationGrid& grid,Vec2 p) cons
     Vec2 waypoint=grid.point(best);
     if(hop>=0 && grid.clear(p,grid.point(hop))) waypoint=grid.point(hop);
     return Guidance{waypoint,score+gap(grid.point(root),*goal)};
+}
+
+std::optional<Guidance> FlowField::attackGuide(const NavigationGrid& grid,const NavigationGrid& physical,
+                                               Vec2 p,double multiplier) const {
+    if(root<0) return std::nullopt;
+    int best=-1;
+    double score=infinity;
+    nearby(grid,p,[&](int i) {
+        if(!std::isfinite(distance[i])) return;
+        Vec2 q=grid.point(i);
+        if(!grid.clear(p,q)) return;
+        double candidate=distance[i]+gap(p,q)*(physical.clear(p,q)?1.:multiplier);
+        if(candidate<score-1e-8 || (std::abs(candidate-score)<=1e-8 && best>=0 && distance[i]<distance[best])) {
+            best=i; score=candidate;
+        }
+    });
+    if(best<0) return std::nullopt;
+    Vec2 q=grid.point(best);
+    Vec2 hop=next[best]<0 ? endpoints[best] : grid.point(next[best]);
+    // A crowd can pin a unit between a breach node and the wall. Aim through
+    // the planned obstruction so the normal sweep identifies it from here.
+    if(gap(p,q)<1e-7 || physical.clear(p,hop)) {
+        q=hop;
+    } else if(physical.walkable[best] && !physical.clear(q,hop) && grid.clear(p,hop)) {
+        q=hop;
+    }
+    return Guidance{q,score};
 }

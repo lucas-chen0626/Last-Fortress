@@ -8,7 +8,7 @@ namespace {
 constexpr BuildingTemplate templates[] = {
     {1, 100, true, false}, {2, 200, true, false},
     {3, 300, true, false}, {4, 400, true, false},
-    {1, 100, true, true},  {1, 100, false, false}
+    {1, 100, true, true},  {1, 100, false, false}, {3,450,true,false}, {2,180,true,false}
 };
 void validateSize(int size) {
     if (size < 1 || size > 4) throw std::invalid_argument("Building size must be 1 to 4");
@@ -39,9 +39,9 @@ Vec2 Footprint::center() const {
     return {origin.x + side * 0.5, origin.y + side * 0.5};
 }
 
-Building::Building(BuildingId id, BuildingType type, Cell anchor)
-    : identifier(id), kind(type), area(anchor, buildingTemplate(type).size),
-      health(maxHP()), blocking(buildingTemplate(type).blocksMovement) {
+Building::Building(BuildingId id, BuildingType type, Cell anchor,Team faction)
+    : team(faction), life{buildingTemplate(type).maxHP,type==BuildingType::Base ? 3. : 0.,false,5}, identifier(id), kind(type), area(anchor, buildingTemplate(type).size),
+      blocking(buildingTemplate(type).blocksMovement) {
     if (id == 0) throw std::invalid_argument("Building ID zero is reserved");
     buildingTemplate(type).validate();
 }
@@ -52,7 +52,5 @@ bool Building::setBlocking(bool value) {
     return true;
 }
 bool Building::applyDamage(double amount) {
-    if (state() != BuildingState::Alive || !std::isfinite(amount) || amount <= 0) return false;
-    health = std::max(0.0, health - amount);
-    return true;
+    return life.damage(amount);
 }

@@ -1,4 +1,4 @@
-param([string]$Source = '.', [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Label = 'current')
+﻿param([string]$Source = '.', [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Label = 'current')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $src = (Resolve-Path $Source).Path
@@ -18,6 +18,11 @@ struct BenchNavTimer {
 '@
 $units = Get-Content "$out/Units.cpp" -Raw -Encoding UTF8
 $needle = 'void Units::refreshNavigation() {'
+$combat = ''
+if (Test-Path "$src/Combat.cpp") {
+    $combat = 'Combat.cpp'
+    $needle = 'void Units::refreshNavigation(const std::vector<CombatBody>& scene) {'
+}
 if (!$units.Contains($needle)) {throw 'Navigation timing hook missing'}
 ($timer + [Environment]::NewLine + $units.Replace($needle, "$needle BenchNavTimer timer;")) | Set-Content "$out/Units.cpp" -Encoding UTF8
 $sdk = Join-Path $root 'build/sdk/build/native'
@@ -25,7 +30,7 @@ $vs = Get-Content "$root/build/vsdir.txt" -First 1
 $compile = @"
 @echo off
 call "$vs\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 >nul || exit /b 1
-cl /nologo /O2 /std:c++17 /utf-8 /EHsc /W4 /MD /external:I"$sdk\include" /external:W0 PassabilityBench.cpp Game.cpp Units.cpp FlowField.cpp Map.cpp BuildingManager.cpp Building.cpp Camera.cpp /Fe:bench.exe /link /LIBPATH:"$sdk\v143\x64\lib" allegro.lib allegro_primitives.lib allegro_font.lib || exit /b 1
+cl /nologo /O2 /std:c++17 /utf-8 /EHsc /W4 /MD /external:I"$sdk\include" /external:W0 PassabilityBench.cpp Game.cpp Units.cpp $combat FlowField.cpp Map.cpp BuildingManager.cpp Building.cpp Camera.cpp /Fe:bench.exe /link /LIBPATH:"$sdk\v143\x64\lib" allegro.lib allegro_primitives.lib allegro_font.lib user32.lib || exit /b 1
 for %%a in (allegro allegro_primitives allegro_font) do copy /y "$sdk\v143\x64\bin\%%a-5.2.dll" . >nul || exit /b 1
 bench.exe > samples.csv
 exit /b %errorlevel%

@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "Camera.hpp"
 #include "Units.hpp"
 #include <set>
@@ -13,6 +13,7 @@
 class Game {
 public:
     Game();
+    ~Game();
     void run();
 private:
     void handle(const ALLEGRO_EVENT& event);
@@ -20,6 +21,11 @@ private:
     void paint();
     void render();
     int drawBuildings() const;
+    Team team=Team::Blue;
+    bool attackClick=false;
+    std::string commandError;
+    const Route* debugRoute() const;
+    TargetId enemyAt(Vec2 point) const;
     bool showFlow=false;
     UnitType debugType=UnitType::baseunit2;
     void drawFlow() const;
@@ -52,4 +58,7 @@ private:
     bool dragging = false;
     bool running = true, focused = true, inside = false, grid = true, overlay = true;
     std::string title;
+#ifdef _WIN32
+    std::unique_ptr<class GameKeyboard> keyboard;
+#endif
 };

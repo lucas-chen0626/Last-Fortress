@@ -157,8 +157,7 @@ void mixedRoutes() {
         }
     }
     assert(crossed[0] && crossed[1] && crossed[2]);
-    for(auto type:types) std::cout<<unitStats(type).name<<" grid "<<s.units.navigation(type).buildMs
-        <<" ms, field "<<s.units.activeFlow(type).buildMs<<" ms\n";
+    // Completed orders release their fields while the shared graphs stay cached.
 }
 void localEquivalence() {
     Scene s;
@@ -208,7 +207,7 @@ void orders() {
     auto small=s.units.spawn(UnitType::baseunit1,{45,40});
     assert(a && b && small && s.units.moveGroup({a,b,small},{50,44}));
     assert(s.units.moveGroup({b},{50,46}));
-    assert(!s.units.all()[0].target && s.units.all()[1].target->y==46 && !s.units.all()[2].target);
+    assert(s.units.all()[0].target->y==44 && s.units.all()[1].target->y==46 && s.units.all()[2].target->y==44);
     s.units.stop(b);
     s.units.remove(small);
     s.units.cleanup();

@@ -119,7 +119,9 @@ void testManager() {
 
 void testUnits();
 void testFlow();
+void testCombat();
 int main() {
+    testCombat();
     testFlow();
     testUnits();
     testManager();

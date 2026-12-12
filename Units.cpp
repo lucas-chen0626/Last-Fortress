@@ -6,7 +6,7 @@
 
 namespace {
 constexpr UnitStats templates[] = {
-    {"baseunit1",.375,.375,2.25,1,45}, {"baseunit2",.875,1,2.25,4,150}, {"baseunit3",1.375,1,1.875,9,400}
+    {"baseunit1",.375,.375,2.25,1,45}, {"baseunit2",.875,1,2.25,4,150}, {"baseunit3",1.375,1,1.875,9,400}, {"Player",.375,.375,2.25,1,100}
 };
 Vec2 add(Vec2 p, Vec2 d) { return {p.x+d.x,p.y+d.y}; }
 Vec2 sub(Vec2 a, Vec2 b) { return {a.x-b.x,a.y-b.y}; }
@@ -46,10 +46,14 @@ bool sweptCell(Vec2 p,Vec2 d,double r,int x,int y) {
 }
 }
 const UnitStats& unitStats(UnitType type) {
-    if (type<UnitType::baseunit1 || type>UnitType::baseunit3) throw std::invalid_argument("Invalid unit type");
+    if (type<UnitType::baseunit1 || type>UnitType::Player) throw std::invalid_argument("Invalid unit type");
     return templates[static_cast<int>(type)];
 }
 bool Units::clearPath(Vec2 p,Vec2 q,double r) const {
+    return sweepPath(p,q,r,nullptr);
+}
+bool Units::sweepPath(Vec2 p,Vec2 q,double r,const Team* team,BuildingId* hit) const {
+    double nearest=std::numeric_limits<double>::infinity();
     auto inside=[&](Vec2 a) {
         return a.x>=r && a.y>=r && a.x<=map.width()-r && a.y<=map.height()-r;
     };
@@ -57,15 +61,26 @@ bool Units::clearPath(Vec2 p,Vec2 q,double r) const {
     Vec2 d=sub(q,p);
     for (int y=int(std::min(p.y,q.y)-r);y<=int(std::max(p.y,q.y)+r);++y)
         for (int x=int(std::min(p.x,q.x)-r);x<=int(std::max(p.x,q.x)+r);++x)
-            if (!map.isWalkable({x,y}) && sweptCell(p,d,r,x,y)) return false;
+            if (!map.isWalkable({x,y}) && sweptCell(p,d,r,x,y)) {
+                if(!team) return false;
+                auto b=buildings.find(map.buildingAt({x,y}));
+                if(!b || b->team==*team || b->life.invincible) return false;
+                if(hit) {
+                    const Vec2 v{std::clamp(p.x,double(x),x+1.)-p.x,std::clamp(p.y,double(y),y+1.)-p.y};
+                    if(dot(v,v)<nearest) { nearest=dot(v,v); *hit=b->id(); }
+                }
+            }
     return true;
 }
-UnitId Units::spawn(UnitType t,Vec2 p) {
+UnitId Units::spawn(UnitType t,Vec2 p,Team team) {
     double r=unitStats(t).radius;
     if (!nextId || !clearPath(p,p,r)) return 0;
     for (const auto& u:units)
         if (!u.removed && length(sub(p,u.position))<r+unitStats(u.type).radius) return 0;
-    units.push_back({nextId,t,p,{1,0},{},std::nullopt,false});
+    Unit u{};
+    u.id=nextId; u.type=t; u.position=p; u.team=team;
+    u.life={double(unitStats(t).maxHP),combat::armor[static_cast<size_t>(t)],false,1};
+    units.push_back(u);
     return nextId++;
 }
 Unit* Units::find(UnitId id) {
@@ -79,54 +94,24 @@ NavigationGrid Units::makeGrid(UnitType type) {
 void Units::move(UnitId id,Vec2 p) { moveGroup({id},p); }
 
 bool Units::moveGroup(const std::set<UnitId>& ids,Vec2 p) {
-    if (!(p.x>=0 && p.y>=0 && p.x<map.width() && p.y<map.height())) return true;
-    std::vector<Unit*> followers;
-    for (auto id:ids) if (auto u=find(id)) followers.push_back(u);
-    if (followers.empty()) return true;
-    refreshNavigation();
-    const auto& goal=fields.front().goal; // All three fields describe the same destination.
-    bool changed=!goal || goal->x!=p.x || goal->y!=p.y;
-    std::array<FlowField,typeCount> candidates;
-    if (changed) {
-        for(size_t i=0;i<typeCount;++i) candidates[i].build(grids[i],p);
-    }
-    const auto& requested=changed ? candidates : fields;
-    std::vector<Unit*> reachable;
-    for (auto u:followers) {
-        auto i=static_cast<size_t>(u->type);
-        if(requested[i].guide(grids[i],u->position)) reachable.push_back(u);
-    }
-    if (reachable.empty()) { navStatus="Unreachable order"; return false; }
-    if (changed) {
-        fields=std::move(candidates);
-        for (auto& u:units) u.target.reset();
-    }
-    for (auto u:reachable) {
-        u->target=p;
-        u->waitSeconds=-1;
-        u->bestRemaining=std::numeric_limits<double>::infinity();
-        u->stallSeconds=0;
-        u->checkedRevision=map.walkRevision();
-    }
-    bool all=reachable.size()==followers.size();
-    navStatus=all ? "Route ready" : "Some units unreachable";
-    return all;
-}
-void Units::refreshNavigation() {
-    for(size_t i=0;i<typeCount;++i) {
-        if(grids[i].refresh(map) && fields[i].goal)
-            fields[i].build(grids[i],*fields[i].goal);
-    }
+    return command(ids,Order::Move,p);
 }
 std::optional<Vec2> Units::flowWaypoint(Unit& u,double dt) {
-    bool changed=u.checkedRevision!=map.walkRevision();
-    if (changed) {
-        u.checkedRevision=map.walkRevision();
+    bool changed=u.checkedRevision!=u.route->generation;
+    const bool displaced=u.displacedSinceGuide;
+    u.displacedSinceGuide=false;
+    if (changed || displaced) {
+        u.checkedRevision=u.route->generation;
         u.stallSeconds=0;
         u.bestRemaining=std::numeric_limits<double>::infinity();
     }
-    if (changed || u.waitSeconds<0) {
-        auto guide=activeFlow(u.type).guide(navigation(u.type),u.position);
+    // A push changes the starting point, even when the shared field is still valid.
+    // Keep the unreachable deadline if the new position also has no guide.
+    if (changed || displaced || u.waitSeconds<0) {
+        const auto& route=*u.route;
+        auto& physical=navigation(u.type);
+        auto guide=route.order==Order::Move ? route.field.guide(physical,u.position) :
+            route.field.attackGuide(graph(route),physical,u.position,combat::wallMultiplier);
         if (guide) {
             if(u.waitSeconds>=0) navStatus="Route restored";
             u.waitSeconds=-1;
@@ -135,7 +120,7 @@ std::optional<Vec2> Units::flowWaypoint(Unit& u,double dt) {
                 u.stallSeconds=0;
             } else u.stallSeconds+=dt;
             if(u.stallSeconds<config::flowStallSeconds) return guide->waypoint;
-            u.target.reset();
+            clearOrder(u);
             navStatus="Movement blocked";
             return std::nullopt;
         }
@@ -143,14 +128,14 @@ std::optional<Vec2> Units::flowWaypoint(Unit& u,double dt) {
     }
     u.waitSeconds+=dt;
     if(u.waitSeconds+1e-9>=config::flowGraceSeconds) {
-        u.target.reset();
+        clearOrder(u);
         u.waitSeconds=-1;
         navStatus="Route timed out";
     } else navStatus="Waiting for route";
     return std::nullopt;
 }
 
-void Units::stop(UnitId id) { if (auto u=find(id)) u->target.reset(); }
+void Units::stop(UnitId id) { if (auto u=find(id)) clearOrder(*u); }
 void Units::remove(UnitId id) { if (auto u=find(id)) u->removed=true; }
 void Units::cleanup() {
     units.erase(std::remove_if(units.begin(),units.end(),[](const Unit& u){return u.removed;}),units.end());
@@ -170,22 +155,33 @@ Vec2 Units::slide(Vec2 p,Vec2 delta,double r) const {
     if (xOk && (!yOk || std::abs(delta.x)>=std::abs(delta.y))) return x;
     return yOk ? y : contact;
 }
+void Units::refreshNavigation(const std::vector<CombatBody>& scene) {
+    for(auto& route:routes) refreshRoute(*route,scene);
+}
 void Units::update(double dt) {
     if (!(dt>0) || !std::isfinite(dt)) return;
-    if (fields.front().goal) refreshNavigation();
+    now+=dt;
+    auto scene=bodies();
+    routes.erase(std::remove_if(routes.begin(),routes.end(),[](const auto& route){return route.use_count()==1;}),routes.end());
+    refreshNavigation(scene);
+    resolveCombat(dt,scene);
     std::vector<Vec2> before;
     std::vector<double> budget(units.size(),std::min(config::pushSpeed*dt,config::maxPushStep));
     for (auto& u:units) {
         before.push_back(u.position);
-        if (u.removed || !u.target) continue;
+        if (u.removed || !u.target || u.enemy.id) continue;
         auto waypoint=flowWaypoint(u,dt);
         if(!waypoint) continue;
+        if(u.route->order!=Order::Move) {
+            u.obstacle=0;
+            sweepPath(u.position,*waypoint,unitStats(u.type).radius,&u.team,&u.obstacle);
+        }
         Vec2 d=sub(*waypoint,u.position);
         double distance=length(d);
-        if (distance<1e-7) { if(length(sub(*u.target,u.position))<1e-7) u.target.reset(); continue; }
+        if (distance<1e-7) { if((u.route->order==Order::Move || u.route->order==Order::Advance) && length(sub(*u.target,u.position))<1e-7) clearOrder(u); continue; }
         u.facing=mul(d,1/distance);
         Vec2 next=slide(u.position,mul(u.facing,std::min(distance,unitStats(u.type).speed*dt)),unitStats(u.type).radius);
-        if (length(sub(*u.target,next))<1e-7) u.target.reset();
+        if ((u.route->order==Order::Move || u.route->order==Order::Advance) && length(sub(*u.target,next))<1e-7) clearOrder(u);
         u.position=next;
     }
     auto push=[&](std::size_t i,Vec2 axis,double amount) {
@@ -193,7 +189,7 @@ void Units::update(double dt) {
         if (budget[i]<=0) return;
         Vec2 next=slide(u.position,mul(axis,std::min(amount,budget[i])),unitStats(u.type).radius);
         budget[i]-=length(sub(next,u.position));
-        u.position=next;
+        u.displaceTo(next);
     };
     for (int pass=0;pass<config::pushPasses;++pass) {
         for (std::size_t i=0;i<units.size();++i) for (std::size_t j=i+1;j<units.size();++j) {
@@ -239,18 +235,18 @@ std::optional<Units::Plan> Units::planChange(Cell anchor,int side,bool displace)
     return plan;
 }
 void Units::apply(const Plan& plan) {
-    for (const auto& shift:plan) units[shift.index].position=shift.point;
+    for (const auto& shift:plan) units[shift.index].displaceTo(shift.point);
 }
 bool Units::canPlace(BuildingType t,Cell a) const {
     if (!buildings.canPlace(t,a)) return false;
     const auto& info=buildingTemplate(t);
     return planChange(a,info.size,info.blocksMovement).has_value();
 }
-bool Units::place(BuildingType t,Cell a) {
+bool Units::place(BuildingType t,Cell a,Team team) {
     if (!buildings.canPlace(t,a)) return false;
     const auto& info=buildingTemplate(t);
     auto plan=planChange(a,info.size,info.blocksMovement);
-    if (!plan || !buildings.place(t,a)) return false;
+    if (!plan || !buildings.place(t,a,team)) return false;
     apply(*plan);
     return true;
 }
@@ -268,7 +264,7 @@ bool Units::toggleGate(BuildingId id) {
             double distance=length(d);
             double r=unitStats(u.type).radius;
             if (distance>0 && distance<r+config::gatePulseRange)
-                u.position=slide(u.position,mul(d,config::gatePulseStep/distance),r);
+                u.displaceTo(slide(u.position,mul(d,config::gatePulseStep/distance),r));
         }
         return true;
     }

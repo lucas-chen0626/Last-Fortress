@@ -2,8 +2,12 @@
 setlocal
 if not "%~2"=="" goto usage
 set "optimization=/O2"
+set "logic=logic-tests.exe"
 if /i "%~1"=="debug" (
     set "optimization=/Od"
+) else if /i "%~1"=="asan" (
+    set "optimization=/O1 /Zi /fsanitize=address"
+    set "logic=logic-asan.exe"
 ) else if not "%~1"=="" goto usage
 echo MSVC optimization: %optimization%
 cd /d "%~dp0"
@@ -28,13 +32,17 @@ if not defined vsdir (
 call "%vsdir%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 >nul || exit /b 1
 pushd build
 set "flags=/nologo /std:c++17 /EHsc /utf-8 /W4 /MD %optimization%"
-cl %flags% ..\FlowField.cpp ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\FlowTests.cpp ..\UnitTests.cpp ..\tests.cpp /Fe:logic-tests.exe || exit /b 1
-logic-tests.exe || exit /b 1
-cl %flags% /external:I"%sdk%\include" /external:W0 ..\FlowField.cpp ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\Game.cpp ..\main.cpp /Fe:LastFortress.exe /link /LIBPATH:"%sdk%\v143\x64\lib" allegro.lib allegro_primitives.lib allegro_font.lib || exit /b 1
+cl %flags% ..\Combat.cpp ..\FlowField.cpp ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\CombatTests.cpp ..\FlowTests.cpp ..\UnitTests.cpp ..\tests.cpp /Fe:%logic% || exit /b 1
+%logic% || exit /b 1
+if /i "%~1"=="asan" (
+    popd
+    exit /b 0
+)
+cl %flags% /external:I"%sdk%\include" /external:W0 ..\Combat.cpp ..\FlowField.cpp ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\Game.cpp ..\main.cpp /Fe:LastFortress.exe /link /LIBPATH:"%sdk%\v143\x64\lib" allegro.lib allegro_primitives.lib allegro_font.lib user32.lib || exit /b 1
 for %%a in (allegro allegro_primitives allegro_font) do copy /y "%sdk%\v143\x64\bin\%%a-5.2.dll" . >nul || exit /b 1
 popd
 exit /b 0
 
 :usage
-echo Usage: build.cmd [debug]
+echo Usage: build.cmd [debug or asan]
 exit /b 2

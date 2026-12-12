@@ -1,16 +1,16 @@
 ﻿#include "BuildingManager.hpp"
 
 bool BuildingManager::canPlace(BuildingType type, Cell a) const {
-    if (type < BuildingType::Size1 || type > BuildingType::Trap || !map_.isInside(a)) return false;
+    if (type < BuildingType::Size1 || type > BuildingType::Turret || !map_.isInside(a)) return false;
     int side = buildingTemplate(type).size;
     if (side > map_.width()-a.x || side > map_.height()-a.y) return false;
     bool valid = true;
     Footprint(a,side).forEachCell([&](Cell c) { if (!map_.canBuild(c)) valid = false; });
     return valid;
 }
-BuildingId BuildingManager::place(BuildingType type, Cell a) {
+BuildingId BuildingManager::place(BuildingType type, Cell a,Team team) {
     if (!nextId || !canPlace(type,a)) return 0;
-    auto building = std::make_unique<Building>(nextId,type,a);
+    auto building = std::make_unique<Building>(nextId,type,a,team);
     auto& b = *building;
     objects.emplace(nextId,std::move(building));
     // All remaining writes are bounded and allocation-free.
@@ -24,6 +24,9 @@ const Building* BuildingManager::find(BuildingId id) const {
     auto it = objects.find(id);
     if (it == objects.end() || it->second->state()!=BuildingState::Alive) return nullptr;
     return it->second.get();
+}
+Building* BuildingManager::find(BuildingId id) {
+    return const_cast<Building*>(static_cast<const BuildingManager&>(*this).find(id));
 }
 bool BuildingManager::toggleGate(BuildingId id) {
     auto it = objects.find(id);

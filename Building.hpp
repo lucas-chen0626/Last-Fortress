@@ -1,8 +1,8 @@
 ﻿#pragma once
-#include "Map.hpp"
+#include "Combat.hpp"
 #include <cstdint>
 
-enum class BuildingType { Size1, Size2, Size3, Size4, Gate, Trap };
+enum class BuildingType { Size1, Size2, Size3, Size4, Gate, Trap, Base, Turret };
 enum class BuildingState { Alive, PendingRemoval };
 
 struct BuildingTemplate {
@@ -32,7 +32,7 @@ private:
 
 class Building {
 public:
-    Building(BuildingId id, BuildingType type, Cell anchor);
+    Building(BuildingId id, BuildingType type, Cell anchor,Team faction=Team::Blue);
     virtual ~Building() = default;
     virtual void update(double) {}
     Building(const Building&) = delete;
@@ -41,17 +41,20 @@ public:
     BuildingType type() const { return kind; }
     const Footprint& footprint() const { return area; }
     double maxHP() const { return buildingTemplate(kind).maxHP; }
-    double hp() const { return health; }
+    double hp() const { return life.current; }
     bool blocksMovement() const { return blocking; }
-    BuildingState state() const { return health > 0 ? BuildingState::Alive : BuildingState::PendingRemoval; }
+    BuildingState state() const { return life.current > 0 ? BuildingState::Alive : BuildingState::PendingRemoval; }
 
     bool setBlocking(bool value);
     bool applyDamage(double amount);
-    void requestRemoval() { health = 0; }
+    void requestRemoval() { life.current = 0; }
+    Team team;
+    Vitality life;
+    double cooldown=0;
+    TargetId enemy;
 private:
     BuildingId identifier;
     BuildingType kind;
     Footprint area;
-    double health;
     bool blocking;
 };

@@ -27,9 +27,13 @@ private:
 
 struct Guidance { Vec2 waypoint; double remaining; };
 
+struct FlowSeed { int node; double cost; Vec2 endpoint; };
 class FlowField {
 public:
     void build(const NavigationGrid& grid,Vec2 destination);
+    void build(const NavigationGrid& grid,const std::vector<FlowSeed>& seeds,const NavigationGrid& physical,double multiplier,bool stopAtPhysical=false);
+    std::optional<Guidance> attackGuide(const NavigationGrid& grid,const NavigationGrid& physical,Vec2 position,double multiplier) const;
+    std::vector<Vec2> endpoints;
     std::optional<Guidance> guide(const NavigationGrid& grid,Vec2 position) const;
     std::optional<Vec2> goal;
     int root = -1;

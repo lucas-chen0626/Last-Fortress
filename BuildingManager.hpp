@@ -10,7 +10,8 @@ public:
     BuildingManager(const BuildingManager&) = delete;
     BuildingManager& operator=(const BuildingManager&) = delete;
     bool canPlace(BuildingType type, Cell anchor) const;
-    BuildingId place(BuildingType type, Cell anchor);
+    BuildingId place(BuildingType type, Cell anchor,Team team=Team::Blue);
+    Building* find(BuildingId id);
     const Building* find(BuildingId id) const;
     bool toggleGate(BuildingId id);
     bool remove(BuildingId id);
