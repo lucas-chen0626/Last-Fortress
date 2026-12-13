@@ -250,6 +250,53 @@ void isolatedEdit() {
     s.units.paint({40,42},Terrain::Walkable); s.tick();
     assert(r->generation>generation);
 }
+void mixedOrders() {
+    World s;
+    auto a=s.units.spawn(U::baseunit2,{32,40});
+    auto b=s.units.spawn(U::baseunit1,{38,40},Team::Red);
+    assert(a && b && s.units.moveGroup({a},{33,40}));
+    assert(s.units.appendMove({a},{42,40},Order::Advance));
+    assert(s.units.appendMove({a},{42,43}));
+    int fighting=0;
+    bool resumed=false,turned=false;
+    for(int i=0;i<600;++i) {
+        s.tick();
+        const auto& u=s.units.all().front();
+        assert(u.id==a);
+        if(u.enemy.id==b) {
+            ++fighting;
+            assert(u.route && u.route->order==Order::Advance && u.target->x==42 && u.target->y==40);
+            assert(u.queuedOrders.size()==1 && u.queuedOrders.front().order==Order::Move);
+        }
+        if(s.units.all().size()==1 && u.route) {
+            if(u.route->order==Order::Advance && u.position.x>39) resumed=true;
+            if(u.route->order==Order::Move && !turned) {
+                assert(resumed && std::hypot(u.position.x-42,u.position.y-40)<1e-6);
+                turned=true;
+            }
+        }
+    }
+    const auto& u=s.units.all().front();
+    assert(fighting>40 && turned && !u.route && u.queuedOrders.empty());
+    assert(std::hypot(u.position.x-42,u.position.y-43)<1e-6);
+}
+void moveAfterAttack() {
+    World s;
+    auto attacker=s.units.spawn(U::baseunit2,{32,40});
+    auto victim=s.units.spawn(U::baseunit1,{33.5,40},Team::Red);
+    assert(attacker && victim);
+    assert(s.units.command({attacker},Order::Attack,{}, {false,victim}));
+    assert(s.units.appendMove({attacker},{34,42}));
+    assert(s.units.command({victim},Order::Attack,{}, {false,attacker}));
+    assert(s.units.appendMove({victim},{36,40}));
+    s.tick();
+    assert(s.units.all()[0].enemy.id==victim && s.units.all()[0].queuedOrders.size()==1);
+    s.tick(240);
+    assert(s.units.all().size()==1 && s.units.all()[0].id==attacker);
+    const auto& survivor=s.units.all()[0];
+    assert(!survivor.route && survivor.queuedOrders.empty());
+    assert(std::hypot(survivor.position.x-34,survivor.position.y-42)<1e-6);
+}
 void stopAndDebugRemove() {
     World s;
     auto a=s.units.spawn(U::Player,{35,40});
@@ -348,6 +395,6 @@ void testCombat() {
     for(auto front:{U::baseunit1,U::baseunit2,U::baseunit3})
         for(auto rear:{U::baseunit1,U::baseunit2,U::baseunit3})
             breachFromWallContact(front,rear);
-    passBesideWall(); siegePairAtBaseCorner(); queueBehindFighter(); pushedWhileUnreachable();
+    mixedOrders(); moveAfterAttack(); passBesideWall(); siegePairAtBaseCorner(); queueBehindFighter(); pushedWhileUnreachable();
     mutual(); splash(); weightedOracle(); isolatedEdit(); enclosedBase(); stopAndDebugRemove(); breach(true); breach(false); blocked(); sixFields(); strategy(); pursuit();
 }

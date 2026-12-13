@@ -143,6 +143,8 @@ void Game::handle(const ALLEGRO_EVENT& e) {
             debugType=static_cast<UnitType>((static_cast<int>(debugType)+1)%4);
             break;
         case ALLEGRO_KEY_P: showFlow=!showFlow; break;
+        case ALLEGRO_KEY_H: showAttackRange=!showAttackRange; break;
+        case ALLEGRO_KEY_D: showDetails=!showDetails; break;
         case ALLEGRO_KEY_I: showGoals=!showGoals; break;
         case ALLEGRO_KEY_DELETE:
             if (!dragging) {
@@ -205,7 +207,10 @@ void Game::handle(const ALLEGRO_EVENT& e) {
                 auto target=enemyAt(world);
                 bool attackMove=e.mouse.button==blockButton && attackClick;
                 auto order=target.id ? Order::Attack : attackMove ? Order::Advance : Order::Move;
-                rejected=!units.command(selectedUnits,order,world,target);
+                if(!target.id && shiftDown())
+                    rejected=!units.appendMove(selectedUnits,world,order);
+                else
+                    rejected=!units.command(selectedUnits,order,world,target);
                 commandError=rejected ? units.navigationStatus() : "";
                 attackClick=false;
             } else if (e.mouse.button == clearButton) {
@@ -213,6 +218,7 @@ void Game::handle(const ALLEGRO_EVENT& e) {
                 rejected = false;
             } else if (e.mouse.button == blockButton) {
                 if (tool == selectTool) {
+                    addSelection=shiftDown();
                     selectionStart=camera.toWorld(mouse);
                 } else if(tool>=terrainTool+5) {
                     rejected=!units.place(tool==terrainTool+5 ? BuildingType::Base : BuildingType::Turret,cell,team);
@@ -311,6 +317,7 @@ void Game::render() {
                effect.kind==CombatEffect::Death ? al_map_rgb(220,66,80) : al_map_rgb(255,245,230),2);
     }
     drawTools();
+    if(showDetails && !selectedUnits.empty()) drawUnitDebug();
     ++frameCount;
     double now = al_get_time();
     if (now - sampleStart >= 0.5) {
@@ -400,8 +407,10 @@ void Game::drawTools() const {
     }
     al_draw_text(font.get(),white,panelX,panelY+5*buttonH+2,0,
                  "Tab: team   A + LMB: attack-move   F: strategic targets   T: stop");
+    al_draw_text(font.get(),white,panelX,panelY+5*buttonH+14,0,
+                 "Shift: select / queue move   I: orders   H: range   D: stats");
     if(rejected && !commandError.empty())
-        al_draw_text(font.get(),al_map_rgb(255,216,90),panelX,panelY+5*buttonH+14,0,commandError.c_str());
+        al_draw_text(font.get(),al_map_rgb(255,216,90),panelX,panelY+5*buttonH+26,0,commandError.c_str());
     for (int i=0; i<static_cast<int>(sizeof(toolNames)/sizeof(toolNames[0])); ++i) {
         int x=panelX+i%3*buttonW, y=panelY+i/3*buttonH;
         fill({double(x),double(y)},{double(x+buttonW-1),double(y+buttonH-1)},
@@ -415,7 +424,8 @@ void Game::finishSelection() {
     rejected=false;
     Vec2 a=*selectionStart, b=camera.toWorld(mouse);
     selectionStart.reset();
-    selectedUnits.clear();
+    if(!addSelection) selectedUnits.clear();
+    UnitId clicked=0;
     selected=0;
     Vec2 px=camera.toScreen(a);
     bool box=std::hypot(mouse.x-px.x,mouse.y-px.y)>4;
@@ -429,10 +439,13 @@ void Game::finishSelection() {
             if (std::hypot(x-unit.position.x,y-unit.position.y)<=r) selectedUnits.insert(unit.id);
         } else if (!keys[ALLEGRO_KEY_ALT] && !keys[ALLEGRO_KEY_ALTGR]) {
             double d=std::hypot(b.x-unit.position.x,b.y-unit.position.y);
-            if (d<=r && d<nearest) { selectedUnits={unit.id}; nearest=d; }
+            if (d<=r && d<nearest) { clicked=unit.id; nearest=d; }
         }
     }
-    if (!box && selectedUnits.empty()) {
+    if(clicked) {
+        if(addSelection && selectedUnits.count(clicked)) selectedUnits.erase(clicked);
+        else selectedUnits.insert(clicked);
+    } else if (!box && !addSelection) {
         auto id=map.buildingAt(Map::worldToCell(b));
         if (auto item=buildings.find(id); item && item->team==team) selected=id;
     }
@@ -509,12 +522,27 @@ void Game::drawUnits() const {
             al_draw_circle(x,y,r,cyan,1);
             al_draw_circle(x,y,float(stats.separation*scale),al_map_rgb(226,130,212),1);
         }
-        if (showGoals && u.target && u.route->order!=Order::Siege) {
-            Vec2 goal=camera.toScreen(u.route->order==Order::Attack && !u.route->goals.empty() ? u.route->goals.front().center : *u.target);
-            al_draw_line(x,y,float(goal.x),float(goal.y),gold,1);
-            al_draw_circle(float(goal.x),float(goal.y),3,gold,1);
+        if(selectedUnits.count(u.id)) {
+            al_draw_circle(x,y,r+2,gold,2);
+            if(showAttackRange)
+                al_draw_circle(x,y,float((stats.radius+weapon(u.type).range)*scale),al_map_rgb(255,159,94),1);
+            if(showGoals && u.route) {
+                Vec2 from=p;
+                auto segment=[&](Vec2 world,ALLEGRO_COLOR color) {
+                    Vec2 to=camera.toScreen(world);
+                    al_draw_line(float(from.x),float(from.y),float(to.x),float(to.y),color,2);
+                    al_draw_circle(float(to.x),float(to.y),5,color,2);
+                    from=to;
+                };
+                if(u.route->order!=Order::Siege) {
+                    Vec2 goal=u.route->order==Order::Attack && !u.route->goals.empty()
+                        ? u.route->goals.front().center : *u.target;
+                    segment(goal,gold);
+                }
+                for(const auto& next:u.queuedOrders)
+                    segment(next.destination,next.order==Order::Advance ? al_map_rgb(255,108,66) : cyan);
+            }
         }
-        if (selectedUnits.count(u.id)) al_draw_circle(x,y,r+2,gold,2);
         if (showNames) al_draw_textf(font.get(),cyan,x,y-r-10,ALLEGRO_ALIGN_CENTER,
                                     "%s #%llu",stats.name,static_cast<unsigned long long>(u.id));
     }
@@ -523,4 +551,31 @@ void Game::drawUnits() const {
         outline({std::min(p.x,mouse.x),std::min(p.y,mouse.y)},
                 {std::max(p.x,mouse.x),std::max(p.y,mouse.y)},cyan,false);
     }
+}
+
+void Game::drawUnitDebug() const {
+    const Unit* focus=nullptr;
+    for(const auto& u:units.all()) {
+        if(u.removed || !selectedUnits.count(u.id)) continue;
+        if(!focus) focus=&u;
+        if(u.type==debugType) { focus=&u; break; }
+    }
+    if(!focus) return;
+    const Unit& u=*focus;
+    const auto& stats=unitStats(u.type);
+    const auto& attack=weapon(u.type);
+    const float left=config::width-284;
+    fill({left,8},{config::width-8,146},al_map_rgb(28,36,44));
+    auto white=al_map_rgb(235,243,249);
+    auto heading=al_map_rgb(255,216,90);
+    auto f=font.get();
+    al_draw_textf(f,heading,left+10,18,0,"%s #%llu   (%zu selected)",stats.name,u.id,selectedUnits.size());
+    al_draw_textf(f,white,left+10,35,0,"HP %.0f/%.0f   Armor %.1f",u.hp(),u.life.maximum,u.life.armor);
+    al_draw_textf(f,white,left+10,50,0,"Damage %.0f   Interval %.2fs",attack.damage,attack.interval);
+    al_draw_textf(f,white,left+10,65,0,"Speed %.3f   Now %.3f",stats.speed,std::hypot(u.velocity.x,u.velocity.y));
+    al_draw_textf(f,white,left+10,80,0,"Collision %.3f  Sep %.3f",stats.radius,stats.separation);
+    al_draw_textf(f,white,left+10,95,0,"Range %.2f   Flow %.2f",attack.range,flowRange(u.type));
+    al_draw_textf(f,white,left+10,110,0,"Cooldown %.2fs   AOE %.2f",u.cooldown,attack.splash);
+    const char* state=u.enemy.id ? "Engaged" : u.waitSeconds>=0 ? "Waiting" : u.route ? "Active" : "Idle";
+    al_draw_textf(f,heading,left+10,127,0,"%s   Queued %zu/%d",state,u.queuedOrders.size(),config::maxQueuedOrders);
 }

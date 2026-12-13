@@ -6,7 +6,11 @@
 
 namespace {
 constexpr UnitStats templates[] = {
-    {"baseunit1",.375,.375,2.25,1,45}, {"baseunit2",.875,1,2.25,4,150}, {"baseunit3",1.375,1,1.875,9,400}, {"Player",.375,.375,2.25,1,100}
+    // Name       radius  separation  speed  weight  maxHP (armor and weapons in Combat.hpp)
+    {"baseunit1",  .375,     .375,    2.25,    1,     45},
+    {"baseunit2",  .875,    1,        2.25,    4,    150},
+    {"baseunit3", 1.375,    1,        1.875,   9,    400},
+    {"Player",     .375,     .375,    2.25,    1,    100}
 };
 Vec2 add(Vec2 p, Vec2 d) { return {p.x+d.x,p.y+d.y}; }
 Vec2 sub(Vec2 a, Vec2 b) { return {a.x-b.x,a.y-b.y}; }
@@ -96,6 +100,34 @@ void Units::move(UnitId id,Vec2 p) { moveGroup({id},p); }
 bool Units::moveGroup(const std::set<UnitId>& ids,Vec2 p) {
     return command(ids,Order::Move,p);
 }
+bool Units::appendMove(const std::set<UnitId>& ids,Vec2 destination,Order order) {
+    if(order!=Order::Move && order!=Order::Advance) {
+        navStatus="Only Move and A-move can queue";
+        return false;
+    }
+    if(!map.isInside(Map::worldToCell(destination)) || ids.empty())
+        return command(ids,order,destination);
+    std::set<UnitId> idle;
+    bool queued=false,full=false;
+    for(auto id:ids) {
+        auto u=find(id);
+        if(!u) continue;
+        if(!u->route) idle.insert(id);
+        else if(u->queuedOrders.size()>=config::maxQueuedOrders) full=true;
+        else {
+            u->queuedOrders.push_back({order,destination});
+            queued=true;
+        }
+    }
+    if(!idle.empty() && !command(idle,order,destination)) return false;
+    if(full) {
+        navStatus="Queue full on one or more units";
+        return false;
+    }
+    if(queued) navStatus="Order queued";
+    else if(idle.empty()) navStatus="Select a unit first";
+    return queued || !idle.empty();
+}
 std::optional<Vec2> Units::flowWaypoint(Unit& u,double dt) {
     bool changed=u.checkedRevision!=u.route->generation;
     const bool displaced=u.displacedSinceGuide;
@@ -135,8 +167,15 @@ std::optional<Vec2> Units::flowWaypoint(Unit& u,double dt) {
     return std::nullopt;
 }
 
-void Units::stop(UnitId id) { if (auto u=find(id)) clearOrder(*u); }
-void Units::remove(UnitId id) { if (auto u=find(id)) u->removed=true; }
+void Units::stop(UnitId id) {
+    if(auto u=find(id)) cancelOrders(*u);
+}
+void Units::remove(UnitId id) {
+    if(auto u=find(id)) {
+        cancelOrders(*u);
+        u->removed=true;
+    }
+}
 void Units::cleanup() {
     units.erase(std::remove_if(units.begin(),units.end(),[](const Unit& u){return u.removed;}),units.end());
 }
@@ -205,7 +244,19 @@ void Units::update(double dt) {
             push(j,axis,correction*sa.weight);
         }
     }
-    for (std::size_t i=0;i<units.size();++i) units[i].velocity=mul(sub(units[i].position,before[i]),1/dt);
+    for (std::size_t i=0;i<units.size();++i) {
+        auto& u=units[i];
+        u.velocity=mul(sub(u.position,before[i]),1/dt);
+        if(u.removed || u.route || u.queuedOrders.empty()) continue;
+        // Start one leg after arrival or timeout. flowWaypoint handles blocked
+        // destinations with the same grace period as a newly blocked route.
+        auto [order,point]=u.queuedOrders.front();
+        auto route=routeFor(u,order,point,{});
+        refreshRoute(*route,scene);
+        u.route=route;
+        u.target=point;
+        u.queuedOrders.erase(u.queuedOrders.begin());
+    }
 }
 std::optional<Units::Plan> Units::planChange(Cell anchor,int side,bool displace) const {
     Plan plan;

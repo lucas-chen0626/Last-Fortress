@@ -14,6 +14,8 @@ struct UnitStats {
     int maxHP;
 };
 const UnitStats& unitStats(UnitType type);
+const Weapon& weapon(UnitType type);
+double flowRange(UnitType type);
 struct CombatBody {
     TargetId key;
     Team team;
@@ -35,12 +37,14 @@ struct Route {
     double sampledAt=0;
     std::uint64_t generation=0;
 };
+struct QueuedOrder { Order order; Vec2 destination; };
 struct Unit {
     UnitId id;
     UnitType type;
     Vec2 position;
     Vec2 facing{1,0}, velocity{};
     std::optional<Vec2> target;
+    std::vector<QueuedOrder> queuedOrders; // Only the active order owns a route.
     bool removed = false;
     double waitSeconds=-1, stallSeconds=0, bestRemaining=0;
     bool displacedSinceGuide=false;
@@ -66,6 +70,7 @@ public:
     const std::vector<Unit>& all() const { return units; }
     UnitId spawn(UnitType type, Vec2 point,Team team=Team::Blue);
     void move(UnitId id, Vec2 point);
+    bool appendMove(const std::set<UnitId>& ids,Vec2 destination,Order order=Order::Move);
     bool moveGroup(const std::set<UnitId>& ids,Vec2 destination);
     const NavigationGrid& navigation(UnitType type=UnitType::baseunit2) const { return grids[layer(type)]; }
     const FlowField& activeFlow(UnitType type=UnitType::baseunit2,Team team=Team::Blue) const;
@@ -108,9 +113,11 @@ private:
     bool sweepPath(Vec2 a,Vec2 b,double radius,const Team* team,BuildingId* hit=nullptr) const;
     std::vector<CombatBody> bodies() const;
     void refreshNavigation(const std::vector<CombatBody>& scene);
+    std::shared_ptr<Route> routeFor(const Unit& unit,Order order,Vec2 point,TargetId object);
     void refreshRoute(Route& route,const std::vector<CombatBody>& scene);
     void resolveCombat(double dt,const std::vector<CombatBody>& scene);
     static void clearOrder(Unit& u);
+    static void cancelOrders(Unit& u);
     const char* navStatus="No route";
     std::optional<Vec2> flowWaypoint(Unit& unit,double dt);
     UnitId nextId = 1;

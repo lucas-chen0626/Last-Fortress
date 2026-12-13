@@ -31,6 +31,8 @@ private:
     void drawFlow() const;
     void drawUnits() const;
     void finishSelection();
+    bool shiftDown() const { return keys[ALLEGRO_KEY_LSHIFT] || keys[ALLEGRO_KEY_RSHIFT]; }
+    void drawUnitDebug() const;
     void drawTools() const;
     void releaseInput();
     Map map;
@@ -38,7 +40,8 @@ private:
     Units units{map,buildings};
     std::set<UnitId> selectedUnits;
     std::optional<Vec2> selectionStart;
-    bool showBodies=true, showRadii=false, showGoals=false;
+    bool showBodies=true, showRadii=false, showGoals=true;
+    bool addSelection=false, showAttackRange=false, showDetails=true;
     Camera camera;
     std::unique_ptr<ALLEGRO_DISPLAY, decltype(&al_destroy_display)> display{nullptr, al_destroy_display};
     std::unique_ptr<ALLEGRO_TIMER, decltype(&al_destroy_timer)> timer{nullptr, al_destroy_timer};

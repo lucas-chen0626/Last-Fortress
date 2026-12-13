@@ -47,8 +47,11 @@ private:
     static int keycode(const RAWKEYBOARD& k) {
         UINT vk=k.VKey;
         if(vk==VK_PROCESSKEY) vk=MapVirtualKeyW(k.MakeCode,MAPVK_VSC_TO_VK);
+        if(vk==VK_SHIFT) vk=MapVirtualKeyW(k.MakeCode,MAPVK_VSC_TO_VK_EX);
         if(vk>='A' && vk<='Z') return ALLEGRO_KEY_A+static_cast<int>(vk-'A');
         switch(vk) {
+        case VK_LSHIFT: return ALLEGRO_KEY_LSHIFT;
+        case VK_RSHIFT: return ALLEGRO_KEY_RSHIFT;
         case VK_TAB: return ALLEGRO_KEY_TAB;
         case VK_ESCAPE: return ALLEGRO_KEY_ESCAPE;
         case VK_DELETE: return ALLEGRO_KEY_DELETE;

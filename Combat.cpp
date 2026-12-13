@@ -3,13 +3,13 @@
 #include <cmath>
 #include <limits>
 
-namespace {
 const Weapon& weapon(UnitType t) {
     return t==UnitType::Player ? combat::player : combat::melee[static_cast<size_t>(t)];
 }
 double flowRange(UnitType type) {
     return type==UnitType::Player ? combat::player.range : combat::meleeFlowRange;
 }
+namespace {
 double separation(const CombatBody& a,const CombatBody& b) {
     if(!a.key.building) return std::max(0.,b.distanceTo(a.center)-a.size);
     if(!b.key.building) return std::max(0.,a.distanceTo(b.center)-b.size);
@@ -67,7 +67,12 @@ std::vector<CombatBody> Units::bodies() const {
     return scene;
 }
 void Units::clearOrder(Unit& u) {
+    u.checkedRevision=0;
     u.route.reset(); u.target.reset(); u.enemy={}; u.obstacle=0; u.waitSeconds=-1;
+}
+void Units::cancelOrders(Unit& u) {
+    clearOrder(u);
+    u.queuedOrders.clear();
 }
 const Route* Units::observedRoute(UnitType type,Team team) const {
     for(auto it=routes.rbegin();it!=routes.rend();++it)
@@ -167,6 +172,17 @@ void Units::refreshRoute(Route& r,const std::vector<CombatBody>& scene) {
     }
     r.field.build(grid,seeds,physical,combat::wallMultiplier);
 }
+std::shared_ptr<Route> Units::routeFor(const Unit& unit,Order order,Vec2 point,TargetId object) {
+    auto it=std::find_if(routes.begin(),routes.end(),[&](const auto& r){
+        return r->team==unit.team && r->type==unit.type && r->order==order && r->object==object &&
+               (order==Order::Attack || order==Order::Siege || (r->point.x==point.x && r->point.y==point.y));
+    });
+    if(it!=routes.end()) return *it;
+    auto r=std::make_shared<Route>();
+    r->team=unit.team; r->type=unit.type; r->order=order; r->point=point; r->object=object;
+    routes.push_back(r);
+    return r;
+}
 bool Units::command(const std::set<UnitId>& ids,Order order,Vec2 point,TargetId object) {
     if(std::none_of(ids.begin(),ids.end(),[&](UnitId id){return find(id)!=nullptr;})) {
         navStatus="Select a unit first";
@@ -192,21 +208,12 @@ bool Units::command(const std::set<UnitId>& ids,Order order,Vec2 point,TargetId 
             continue;
         }
         if(order==Order::Attack && target->team==u->team) {accepted=false; continue;}
-        auto it=std::find_if(routes.begin(),routes.end(),[&](const auto& r){
-            return r->team==u->team && r->type==u->type && r->order==order && r->object==object &&
-                   (order==Order::Attack || order==Order::Siege || (r->point.x==point.x && r->point.y==point.y));
-        });
-        std::shared_ptr<Route> r;
-        if(it!=routes.end()) r=*it;
-        else {
-            r=std::make_shared<Route>();
-            r->team=u->team; r->type=u->type; r->order=order; r->point=point; r->object=object;
-            routes.push_back(r);
-        }
+        auto r=routeFor(*u,order,point,object);
         refreshRoute(*r,scene);
         if(order==Order::Move && !r->field.guide(navigation(u->type),u->position)) { accepted=false; continue; }
-        clearOrder(*u); u->route=r; u->target=target ? target->center : point;
-        u->checkedRevision=0;
+        cancelOrders(*u);
+        u->route=r;
+        u->target=target ? target->center : point;
     }
     navStatus=missingObjective ? "F needs an enemy Base, Player or Turret" :
               accepted ? "Route ready" : "Unreachable order";
@@ -281,7 +288,10 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
         bool died=life->current<=0;
         visuals.push_back({hit.center,hit.center,died?.7:.22,died?.3:.12,died?CombatEffect::Death:CombatEffect::Hit});
         anyDeath|=died;
-        if(died && u) {clearOrder(*u); u->removed=true;}
+        if(died && u) {
+            cancelOrders(*u);
+            u->removed=true;
+        }
     }
     if(!anyDeath) return;
     const auto survivors=bodies();

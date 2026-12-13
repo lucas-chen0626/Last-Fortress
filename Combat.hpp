@@ -24,13 +24,14 @@ namespace combat {
 constexpr double meleeFlowRange=0.65;
 constexpr double meleeRangeTolerance=0.15;
 constexpr double meleeAttackRange=meleeFlowRange+meleeRangeTolerance;
+// baseunit1, baseunit2, baseunit3: damage, edge range, interval (s), splash radius.
 constexpr Weapon melee[]={
     {12,meleeAttackRange,.6,0},
     {20,meleeAttackRange,.8,0},
     {34,meleeAttackRange,1.,0}
 };
 constexpr Weapon player{24,5,.85,1.7}, turret{18,6,.75,0};
-constexpr double armor[]={0,2,4,1};
+constexpr double armor[]={0,2,4,1}; // baseunit1, baseunit2, baseunit3, Player
 constexpr double baseCost=0,playerCost=12,turretCost=9,wallMultiplier=1,retargetInterval=.25;
 }
 struct TargetId {

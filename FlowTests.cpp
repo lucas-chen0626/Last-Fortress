@@ -201,6 +201,84 @@ void localEquivalence() {
         }
     }
 }
+void queuedOrders() {
+    Scene s;
+    auto a=s.units.spawn(medium,{32,40});
+    auto b=s.units.spawn(medium,{32,45});
+    assert(a && b && s.units.appendMove({a},{33,40}));
+    const auto& first=s.units.all()[0];
+    const auto& second=s.units.all()[1];
+    std::weak_ptr<Route> initial=first.route;
+    assert(s.units.appendMove({a,b},{36,45}));
+    assert(first.target->x==33 && first.queuedOrders.size()==1);
+    assert(second.target->x==36 && second.queuedOrders.empty());
+    assert(s.units.appendMove({a},{39,47}));
+    assert(!s.units.appendMove({a},{-1,40}) && first.queuedOrders.size()==2);
+    assert(!s.units.moveGroup({a},{-1,40}) && first.queuedOrders.size()==2);
+    for(int i=0;i<30;++i) s.units.update(tick);
+    assert(initial.expired() && first.route==second.route && first.queuedOrders.size()==1);
+    s.units.stop(b);
+    assert(!second.route && first.route);
+    s.units.remove(b);
+    s.units.cleanup();
+    finish(s,{39,47});
+
+    assert(s.units.moveGroup({a},{41,47}));
+    assert(s.units.appendMove({a},{44,47}));
+    assert(s.units.moveGroup({a},{40,43}) && first.queuedOrders.empty());
+    assert(s.units.appendMove({a},{44,47}));
+    assert(s.units.command({a},Order::Advance,{42,42}) && first.queuedOrders.empty());
+    assert(s.units.appendMove({a},{44,47}));
+    s.units.stop(a);
+    s.units.update(tick);
+    assert(first.queuedOrders.empty() && !first.route && !first.target);
+    assert(s.units.appendMove({a},{43,47}) && s.units.appendMove({a},{44,47}));
+    s.units.remove(a);
+    assert(!first.route && first.queuedOrders.empty());
+    s.units.cleanup();
+    s.units.update(tick);
+    assert(s.units.all().empty() && !s.units.observedRoute(medium,Team::Blue));
+}
+
+void queueLimit() {
+    Scene s;
+    auto a=s.units.spawn(medium,{40,40}),b=s.units.spawn(medium,{40,45});
+    assert(a && b && s.units.appendMove({a},{41,40},Order::Advance));
+    const auto& u=s.units.all()[0];
+    assert(u.route->order==Order::Advance && u.queuedOrders.empty());
+    for(int i=0;i<config::maxQueuedOrders;++i)
+        assert(s.units.appendMove({a},{42,40},i%2 ? Order::Advance : Order::Move));
+    assert(!s.units.appendMove({a,b},{44,42},Order::Advance));
+    assert(u.target->x==41 && u.queuedOrders.size()==config::maxQueuedOrders);
+    assert(u.queuedOrders.back().destination.x==42);
+    assert(s.units.all()[1].route->order==Order::Advance);
+    assert(!s.units.appendMove({b},{44,44},Order::Attack));
+    assert(s.units.all()[1].queuedOrders.empty());
+    s.units.stop(a);
+    assert(!u.route && u.queuedOrders.empty());
+}
+void queuedBarrier(bool reopen,Order order) {
+    Scene s;
+    auto id=s.units.spawn(medium,{40,40});
+    assert(id && s.units.moveGroup({id},{41,40}));
+    assert(s.units.appendMove({id},{49,40},order));
+    assert(s.units.appendMove({id},{41,44}));
+    barrier(s,0);
+    auto& u=s.units.all().front();
+    for(int i=0;i<40 && u.target && u.target->x==41;++i) s.units.update(tick);
+    assert(u.target && u.target->x==49 && u.queuedOrders.size()==1);
+    for(int i=0;i<119;++i) s.units.update(tick);
+    assert(u.waitSeconds>1.9 && u.target->x==49);
+    if(reopen) {
+        for(int y=38;y<=42;++y) s.map.setTerrain({45,y},Terrain::Walkable);
+        s.units.update(tick);
+        assert(u.waitSeconds<0 && u.target->x==49);
+        for(int i=0;i<300 && u.target && u.target->x==49;++i) s.units.update(tick);
+        assert(u.position.x>48.9);
+    } else s.units.update(tick);
+    assert(u.target && u.target->y==44 && u.queuedOrders.empty());
+    finish(s,{41,44});
+}
 void orders() {
     Scene s;
     auto a=s.units.spawn(medium,{41,40}),b=s.units.spawn(medium,{43,40});
@@ -215,4 +293,4 @@ void orders() {
     assert(!s.units.all()[1].target && s.units.all().size()==2);
 }
 }
-void testFlow() { localEquivalence(); fieldCosts(); corridors(); for(auto type:types) { dynamicRoute(type); cornersAndDisplacement(type); } mixedRoutes(); orders(); }
+void testFlow() { localEquivalence(); fieldCosts(); corridors(); for(auto type:types) { dynamicRoute(type); cornersAndDisplacement(type); } mixedRoutes(); orders(); queuedOrders(); queueLimit(); for(auto order:{Order::Move,Order::Advance}) { queuedBarrier(true,order); queuedBarrier(false,order); } }

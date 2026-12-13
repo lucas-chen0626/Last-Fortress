@@ -4,6 +4,7 @@ namespace config {
 constexpr int columns = 64, rows = 64;
 constexpr int width = 1280, height = 720;
 constexpr double hz = 60;
+constexpr int maxQueuedOrders = 32; // Per unit, excluding the active order.
 
 // Camera tuning: world units/second, screen pixels, and pixels/world unit.
 constexpr double scrollSpeed = 16;
