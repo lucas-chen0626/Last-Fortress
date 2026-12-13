@@ -5,18 +5,18 @@
 #include <stdexcept>
 
 namespace {
-constexpr UnitStats templates[] = {
-    // Name       radius  separation  speed  weight  maxHP (armor and weapons in Combat.hpp)
-    {"baseunit1",  .375,     .375,    2.25,    1,     45},
-    {"baseunit2",  .875,    1,        2.25,    4,    150},
-    {"baseunit3", 1.375,    1,        1.875,   9,    400},
-    {"Player",     .375,     .375,    2.25,    1,    100}
-};
 Vec2 add(Vec2 p, Vec2 d) { return {p.x+d.x,p.y+d.y}; }
 Vec2 sub(Vec2 a, Vec2 b) { return {a.x-b.x,a.y-b.y}; }
 Vec2 mul(Vec2 d,double k) { return {d.x*k,d.y*k}; }
 double dot(Vec2 a,Vec2 b) { return a.x*b.x+a.y*b.y; }
 double length(Vec2 d) { return std::hypot(d.x,d.y); }
+// Only the active part of a step turns a unit. Later separation uses displaceTo.
+void moveActively(Unit& u,Vec2 next) {
+    Vec2 delta=sub(next,u.position);
+    double distance=length(delta);
+    if(distance>1e-8) u.facing=mul(delta,1/distance);
+    u.position=next;
+}
 bool intersects(Vec2 p,double radius,Cell a,int side) {
     Vec2 nearest{std::clamp(p.x,double(a.x),double(a.x+side)),
                  std::clamp(p.y,double(a.y),double(a.y+side))};
@@ -50,8 +50,8 @@ bool sweptCell(Vec2 p,Vec2 d,double r,int x,int y) {
 }
 }
 const UnitStats& unitStats(UnitType type) {
-    if (type<UnitType::baseunit1 || type>UnitType::Player) throw std::invalid_argument("Invalid unit type");
-    return templates[static_cast<int>(type)];
+    if (type<UnitType::baseunit1 || type>=UnitType::Count) throw std::invalid_argument("Invalid unit type");
+    return balance::units[static_cast<int>(type)];
 }
 bool Units::clearPath(Vec2 p,Vec2 q,double r) const {
     return sweepPath(p,q,r,nullptr);
@@ -76,14 +76,19 @@ bool Units::sweepPath(Vec2 p,Vec2 q,double r,const Team* team,BuildingId* hit) c
             }
     return true;
 }
-UnitId Units::spawn(UnitType t,Vec2 p,Team team) {
+UnitId Units::spawn(UnitType t,Vec2 p,Team team,Behavior behavior) {
+    if(t==UnitType::Player && behavior==Behavior::Wander) return 0;
     double r=unitStats(t).radius;
     if (!nextId || !clearPath(p,p,r)) return 0;
     for (const auto& u:units)
         if (!u.removed && length(sub(p,u.position))<r+unitStats(u.type).radius) return 0;
     Unit u{};
     u.id=nextId; u.type=t; u.position=p; u.team=team;
-    u.life={double(unitStats(t).maxHP),combat::armor[static_cast<size_t>(t)],false,1};
+    const auto& stats=unitStats(t);
+    if(behavior==Behavior::Wander)
+        u.wander=WanderState{p,std::minstd_rand(static_cast<unsigned>(u.id))};
+    u.life={double(stats.maxHP),stats.armor,false,
+            stats.reward*(u.wander ? balance::wanderRewardMultiplier : 1)};
     units.push_back(u);
     return nextId++;
 }
@@ -91,8 +96,8 @@ Unit* Units::find(UnitId id) {
     auto it=std::lower_bound(units.begin(),units.end(),id,[](const Unit& u,UnitId i){return u.id<i;});
     return it!=units.end() && it->id==id && !it->removed ? &*it : nullptr;
 }
-NavigationGrid Units::makeGrid(UnitType type) {
-    return {map.width(),map.height(),unitStats(type).radius,
+NavigationGrid Units::makeGrid(double radius) {
+    return {map.width(),map.height(),radius,
             [this](Vec2 a,Vec2 b,double r) {return clearPath(a,b,r);}};
 }
 void Units::move(UnitId id,Vec2 p) { moveGroup({id},p); }
@@ -111,7 +116,7 @@ bool Units::appendMove(const std::set<UnitId>& ids,Vec2 destination,Order order)
     bool queued=false,full=false;
     for(auto id:ids) {
         auto u=find(id);
-        if(!u) continue;
+        if(!u || u->wander) continue;
         if(!u->route) idle.insert(id);
         else if(u->queuedOrders.size()>=config::maxQueuedOrders) full=true;
         else {
@@ -125,7 +130,7 @@ bool Units::appendMove(const std::set<UnitId>& ids,Vec2 destination,Order order)
         return false;
     }
     if(queued) navStatus="Order queued";
-    else if(idle.empty()) navStatus="Select a unit first";
+    else if(idle.empty()) navStatus="Select a controllable unit";
     return queued || !idle.empty();
 }
 std::optional<Vec2> Units::flowWaypoint(Unit& u,double dt) {
@@ -194,6 +199,34 @@ Vec2 Units::slide(Vec2 p,Vec2 delta,double r) const {
     if (xOk && (!yOk || std::abs(delta.x)>=std::abs(delta.y))) return x;
     return yOk ? y : contact;
 }
+void Units::wanderStep(Unit& u,double dt) {
+    auto& w=*u.wander;
+    auto& stats=unitStats(u.type);
+    Vec2 home=sub(w.home,u.position);
+    double distance=length(home);
+    if(w.turnLeft<=0) {
+        // Near the leash, sample an inward arc. No route or map search.
+        double angle=std::uniform_real_distribution<double>(-3.141592653589793,3.141592653589793)(w.random);
+        if(distance>=config::wanderRadius*.8) angle=std::atan2(home.y,home.x)+angle*.4;
+        u.facing={std::cos(angle),std::sin(angle)};
+        w.turnLeft=config::wanderTurnSeconds;
+        w.moveLeft=config::wanderMoveSeconds;
+        w.stalled=0;
+    }
+    w.turnLeft-=dt;
+    if(w.moveLeft<=0) return;
+    double step=stats.speed*config::wanderSpeedScale*std::min(dt,w.moveLeft);
+    w.moveLeft-=dt;
+    Vec2 desired=add(u.position,mul(u.facing,step));
+    Vec2 next=slide(u.position,sub(desired,u.position),stats.radius);
+    // External pushes can exceed the radius. Allow recovery without teleporting.
+    if(length(sub(next,w.home))>std::max(distance,config::wanderRadius)) {
+        w.turnLeft=0;
+        return;
+    }
+    if(length(sub(next,desired))>1e-7) w.turnLeft=0;
+    moveActively(u,next);
+}
 void Units::refreshNavigation(const std::vector<CombatBody>& scene) {
     for(auto& route:routes) refreshRoute(*route,scene);
 }
@@ -208,7 +241,9 @@ void Units::update(double dt) {
     std::vector<double> budget(units.size(),std::min(config::pushSpeed*dt,config::maxPushStep));
     for (auto& u:units) {
         before.push_back(u.position);
-        if (u.removed || !u.target || u.enemy.id) continue;
+        if(u.removed) continue;
+        if(u.wander) { wanderStep(u,dt); continue; }
+        if(!u.target || u.enemy.id) continue;
         auto waypoint=flowWaypoint(u,dt);
         if(!waypoint) continue;
         if(u.route->order!=Order::Move) {
@@ -218,10 +253,10 @@ void Units::update(double dt) {
         Vec2 d=sub(*waypoint,u.position);
         double distance=length(d);
         if (distance<1e-7) { if((u.route->order==Order::Move || u.route->order==Order::Advance) && length(sub(*u.target,u.position))<1e-7) clearOrder(u); continue; }
-        u.facing=mul(d,1/distance);
-        Vec2 next=slide(u.position,mul(u.facing,std::min(distance,unitStats(u.type).speed*dt)),unitStats(u.type).radius);
+        Vec2 direction=mul(d,1/distance);
+        Vec2 next=slide(u.position,mul(direction,std::min(distance,unitStats(u.type).speed*dt)),unitStats(u.type).radius);
         if ((u.route->order==Order::Move || u.route->order==Order::Advance) && length(sub(*u.target,next))<1e-7) clearOrder(u);
-        u.position=next;
+        moveActively(u,next);
     }
     auto push=[&](std::size_t i,Vec2 axis,double amount) {
         auto& u=units[i];
@@ -247,7 +282,17 @@ void Units::update(double dt) {
     for (std::size_t i=0;i<units.size();++i) {
         auto& u=units[i];
         u.velocity=mul(sub(u.position,before[i]),1/dt);
-        if(u.removed || u.route || u.queuedOrders.empty()) continue;
+        if(u.removed) continue;
+        if(u.wander) {
+            // Measure progress after friendly pushes, ignoring scheduled rests.
+            auto& w=*u.wander;
+            if(w.moveLeft>0 && dot(u.velocity,u.facing)<unitStats(u.type).speed*config::wanderSpeedScale*.1)
+                w.stalled+=dt;
+            else w.stalled=0;
+            if(w.stalled>=config::wanderStallSeconds) w.turnLeft=0;
+            continue;
+        }
+        if(u.route || u.queuedOrders.empty()) continue;
         // Start one leg after arrival or timeout. flowWaypoint handles blocked
         // destinations with the same grace period as a newly blocked route.
         auto [order,point]=u.queuedOrders.front();
@@ -300,6 +345,25 @@ bool Units::place(BuildingType t,Cell a,Team team) {
     if (!plan || !buildings.place(t,a,team)) return false;
     apply(*plan);
     return true;
+}
+Units::GateResult Units::setPlayerGates(Team team,bool open) {
+    // Sandbox may have several Players. Spawn order survives cleanup.
+    auto player=std::find_if(units.begin(),units.end(),[&](const Unit& u) {
+        return !u.removed && u.team==team && u.type==UnitType::Player;
+    });
+    if(player==units.end()) return GateResult::NoPlayer;
+
+    // Snapshot the sector before any gate pulse or safe displacement moves the Player.
+    const AttackArea sector{DamageShape::sector(config::gateReach,config::gateAngleDegrees),
+                            player->position,player->facing,{}};
+    auto result=GateResult::Done;
+    buildings.forEachAlive([&](const Building& gate) {
+        if(gate.type()!=BuildingType::Gate || gate.team!=team || gate.blocksMovement()!=open) return;
+        const auto& area=gate.footprint();
+        CombatBody body{{true,gate.id()},team,area.center(),area.size()*.5,false,-1};
+        if(sector.intersects(body) && !toggleGate(gate.id())) result=GateResult::Blocked;
+    });
+    return result;
 }
 bool Units::toggleGate(BuildingId id) {
     auto b=buildings.find(id);

@@ -13,17 +13,29 @@ struct Scene {
     Units units{map,buildings};
 };
 void barrier(Scene& s,int width,bool rotated=false) {
-    for(int k=0;k<64;++k) if(k<39 || k>=39+width)
+    for(int k=0;k<(rotated?s.map.width():s.map.height());++k) if(k<39 || k>=39+width)
         s.map.setTerrain(rotated ? Cell{k,45} : Cell{45,k},Terrain::Blocked);
 }
-void finish(Scene& s,Vec2 goal) {
-    for(int i=0;i<1600 && s.units.all()[0].target;++i) {
+void finish(Scene& s,Vec2 goal,int maxTicks=1600) {
+    for(int i=0;i<maxTicks && s.units.all()[0].target;++i) {
         s.units.update(tick);
         auto p=s.units.all()[0].position;
         assert(s.units.clearPath(p,p,unitStats(s.units.all()[0].type).radius));
     }
     auto& u=s.units.all()[0];
     assert(!u.target && std::hypot(u.position.x-goal.x,u.position.y-goal.y)<1e-6);
+}
+void expandedMap() {
+    for(auto type:{UnitType::Player,UnitType::NormalZombie,UnitType::FastZombie,
+                   UnitType::HeavyZombie,UnitType::BossZombie}) {
+        Scene s;
+        auto id=s.units.spawn(type,{68,80});
+        assert(id && !s.units.spawn(type,{95.9,80}));
+        assert(s.units.place(BuildingType::Wall,{75,80}));
+        assert(s.units.moveGroup({id},{84,80}));
+        assert(s.units.appendMove({id},{92,88},Order::Advance));
+        finish(s,{92,88},2100); // Boss travels over 27 tiles at one tile per second.
+    }
 }
 void corridors() {
     for(bool rotated:{false,true}) for(int width:{1,2,3}) for(auto type:types) {
@@ -41,13 +53,13 @@ void corridors() {
 void fieldCosts() {
     Scene s;
     const double r=unitStats(medium).radius;
-    NavigationGrid grid(64,64,r,[&](Vec2 a,Vec2 b,double radius) {
+    NavigationGrid grid(s.map.width(),s.map.height(),r,[&](Vec2 a,Vec2 b,double radius) {
         return s.units.clearPath(a,b,radius);
     });
     assert(grid.refresh(s.map.walkRevision()) && !grid.refresh(s.map.walkRevision()));
     FlowField f;
     f.build(grid,{40,40});
-    assert(grid.columns==129 && grid.rows==129 && f.distance[f.root]==0 && f.next[f.root]==-1);
+    assert(grid.columns==s.map.width()/config::navSpacing+1 && grid.rows==s.map.height()/config::navSpacing+1 && f.distance[f.root]==0 && f.next[f.root]==-1);
     assert(std::abs(f.distance[grid.index(82,81)]-.5*(1+std::sqrt(2.)))<1e-8);
     for(int i=0;i<int(f.next.size());++i) if(f.next[i]>=0) {
         int j=f.next[i];
@@ -165,7 +177,7 @@ void localEquivalence() {
     for(auto type:types) {
         auto sweep=[&](Vec2 a,Vec2 b,double r){return s.units.clearPath(a,b,r);};
         double radius=unitStats(type).radius;
-        NavigationGrid local(64,64,radius,sweep), full(64,64,radius,sweep);
+        NavigationGrid local(s.map.width(),s.map.height(),radius,sweep), full(s.map.width(),s.map.height(),radius,sweep);
         auto check=[&] {
             assert(local.refresh(s.map) && full.refresh(s.map.walkRevision()));
             assert(local.walkable==full.walkable && local.edges==full.edges);
@@ -180,14 +192,14 @@ void localEquivalence() {
             auto left=s.buildings.place(kind,{0,0});
             auto adjacent=s.buildings.place(kind,{buildingTemplate(kind).size,0});
             assert(left && adjacent);
-            assert(s.units.paint({63,63},Terrain::Blocked));
+            assert(s.units.paint({s.map.width()-1,s.map.height()-1},Terrain::Blocked));
             check();
             assert(s.buildings.remove(left));
             assert(!local.refresh(s.map));
             s.buildings.cleanup(); check();
             assert(s.buildings.remove(adjacent));
             s.buildings.cleanup();
-            assert(s.units.paint({63,63},Terrain::Walkable));
+            assert(s.units.paint({s.map.width()-1,s.map.height()-1},Terrain::Walkable));
             check();
         }
         auto gate=s.buildings.place(BuildingType::Gate,{41,41});
@@ -196,7 +208,7 @@ void localEquivalence() {
         assert(s.buildings.toggleGate(gate)); check();
         assert(s.buildings.remove(gate)); s.buildings.cleanup(); check();
         for(auto terrain:{Terrain::Blocked,Terrain::Walkable}) {
-            for(int y=0;y<64;y+=3) for(int x=0;x<64;x+=3) s.map.setTerrain({x,y},terrain);
+            for(int y=0;y<s.map.height();y+=3) for(int x=0;x<s.map.width();x+=3) s.map.setTerrain({x,y},terrain);
             check();
         }
     }
@@ -293,4 +305,4 @@ void orders() {
     assert(!s.units.all()[1].target && s.units.all().size()==2);
 }
 }
-void testFlow() { localEquivalence(); fieldCosts(); corridors(); for(auto type:types) { dynamicRoute(type); cornersAndDisplacement(type); } mixedRoutes(); orders(); queuedOrders(); queueLimit(); for(auto order:{Order::Move,Order::Advance}) { queuedBarrier(true,order); queuedBarrier(false,order); } }
+void testFlow() { expandedMap(); localEquivalence(); fieldCosts(); corridors(); for(auto type:types) { dynamicRoute(type); cornersAndDisplacement(type); } mixedRoutes(); orders(); queuedOrders(); queueLimit(); for(auto order:{Order::Move,Order::Advance}) { queuedBarrier(true,order); queuedBarrier(false,order); } }

@@ -58,19 +58,21 @@ void testManager() {
         BuildingManager manager(map);
         auto rev = map.walkRevision();
         assert(!manager.place(T::Size2,{4,3})); // Only the final cell hits the red wall.
-        assert(!manager.place(T::Size2,{63,63}) && !manager.place(T::Trap,{-1,0}));
+        assert(!manager.place(T::Size2,{map.width()-1,map.height()-1}) && !manager.place(T::Trap,{-1,0}));
         assert(!manager.place(static_cast<T>(99),{0,0}) && map.canBuild({4,3}));
         assert(map.walkRevision()==rev);
-        for (auto type : {T::Size1,T::Size2,T::Size3,T::Size4,T::Gate,T::Trap}) {
+        for (auto type : {T::Wall,T::Size2,T::Size3,T::Size4,T::Gate,T::ElectricTrap,T::Base,
+                          T::Turret,T::MachineGunTower,T::CannonTower,T::FlameTower,T::PiercingTower}) {
+            assert(buildingTemplate(type).buildPrice==1);
             int side=buildingTemplate(type).size;
-            Cell a{64-side,64-side};
+            Cell a{map.width()-side,map.height()-side};
             auto id=manager.place(type,a);
             assert(id && manager.find(id));
             Footprint(a,side).forEachCell([&](Cell c) {
                 assert(map.buildingAt(c)==id && !map.canBuild(c));
                 assert(map.isWalkable(c)==(type==T::Trap));
             });
-            assert(!manager.place(T::Size1,{63,63}) && !map.setTerrain(a,Terrain::Blocked));
+            assert(!manager.place(T::Size1,{map.width()-1,map.height()-1}) && !map.setTerrain(a,Terrain::Blocked));
             assert(manager.toggleGate(id)==(type==T::Gate));
             assert(manager.remove(id) && !manager.remove(id) && !manager.toggleGate(id));
             manager.update(1.0/60);
@@ -127,13 +129,13 @@ int main() {
     testManager();
     testBuildings();
     Map map;
-    assert(map.width()==64 && map.height()==64);
+    assert(map.width()==config::columns && map.height()==config::rows);
     assert(!map.isWalkable({5,4}) && map.isWalkable({4,4}));
     assert(Map::worldToCell({-.01,1.0}).x==-1);
     assert(Map::worldToCell({0,1.0}).y==1);
     std::ostringstream before, after;
     map.write(before);
-    for (Cell c : {Cell{-1,0},{64,0},{0,64}}) {
+    for (Cell c : {Cell{-1,0},{map.width(),0},{0,map.height()}}) {
         assert(!map.isWalkable(c) && !map.setTerrain(c,Terrain::Blocked));
     }
     map.write(after);
@@ -146,12 +148,13 @@ int main() {
     map.write(data);
     std::string row;
     for (int y=0; y<map.height(); ++y) {
-        assert(std::getline(data,row) && row.size()==64);
+        assert(std::getline(data,row) && row.size()==static_cast<size_t>(map.width()));
         for (int x=0;x<map.width();++x) assert(row[x]==(map.isWalkable({x,y})?'0':'1'));
     }
     assert(!std::getline(data,row));
 
-    Camera dragCamera({320,240},{64,64});
+    Vec2 bounds{double(map.width()),double(map.height())};
+    Camera dragCamera({320,240},bounds);
     for (double zoomFactor : {1., 2.}) {
         dragCamera.zoom({0,0},zoomFactor);
         Vec2 target{24,20};
@@ -168,7 +171,7 @@ int main() {
     dragCamera.drag({-100000,-100000});
     assert(close(dragCamera.toWorld({0,0}).x,0) && close(dragCamera.toWorld({0,0}).y,0));
 
-    Camera camera({1280,720},{64,64});
+    Camera camera({1280,720},bounds);
     camera.move({1,1},0.5);
     Vec2 anchor{311,217}, world=camera.toWorld(anchor);
     camera.zoom(anchor,1.25);
@@ -181,13 +184,15 @@ int main() {
         assert(c.x==14 && c.y==31);
     }
     camera.move({1,1},100);
-    Vec2 center=camera.toScreen({32,32});
-    assert(close(center.x,640) && close(center.y,360));
+    // At minimum zoom the 96-tile map fits horizontally,
+    // but its height exceeds the visible 90 tiles.
+    Vec2 center=camera.toScreen({bounds.x/2,bounds.y/2});
+    assert(close(center.x,640) && close(center.y,std::min(360.,720-bounds.y*config::minScale/2)));
     camera.zoom(anchor,100);
     for (int x : {-1,1}) for (int y : {-1,1}) {
         camera.move({double(x),double(y)},100);
         Vec2 corner=camera.toWorld({x<0?0.:1280.,y<0?0.:720.});
-        assert(close(corner.x,x<0?0.:64.) && close(corner.y,y<0?0.:64.));
+        assert(close(corner.x,x<0?0.:bounds.x) && close(corner.y,y<0?0.:bounds.y));
     }
     std::cout << "Building, map, export, brush and camera checks passed\n";
 }

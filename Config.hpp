@@ -1,7 +1,7 @@
 ﻿#pragma once
 
 namespace config {
-constexpr int columns = 64, rows = 64;
+constexpr int columns = 96, rows = 96;
 constexpr int width = 1280, height = 720;
 constexpr double hz = 60;
 constexpr int maxQueuedOrders = 32; // Per unit, excluding the active order.
@@ -12,9 +12,15 @@ constexpr double dragSensitivity = 1.0; // Screen travel per pixel of mouse moti
 constexpr double initialScale = 32;
 constexpr double minScale = 8, maxScale = 96, zoomStep = 1.25;
 constexpr int edgePixels = 100;
+// Local wandering. Each cycle moves, then rests until the next turn.
+constexpr double wanderRadius=5, wanderMoveSeconds=1.5, wanderTurnSeconds=2.25;
+constexpr double wanderStallSeconds=0.3, wanderSpeedScale=0.5;
+static_assert(wanderRadius>0 && wanderMoveSeconds>0 && wanderTurnSeconds>=wanderMoveSeconds &&
+              wanderStallSeconds>0 && wanderSpeedScale>0);
 // Local movement tuning, in world units and seconds.
 constexpr double navSpacing=0.5, flowGraceSeconds=2.0, flowStallSeconds=2.0;
 constexpr int pushPasses = 2, escapeDirections = 16, escapeSteps = 24;
 constexpr double pushSpeed = 4, maxPushStep = 0.125, escapeSpacing = 0.25;
+constexpr double gateReach=4, gateAngleDegrees=90; // Player center, full sector angle.
 constexpr double gatePulseRange = 1.0, gatePulseStep = 0.125;
 }

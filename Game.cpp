@@ -13,12 +13,29 @@ constexpr int gridKey = ALLEGRO_KEY_G, overlayKey = ALLEGRO_KEY_O, exportKey = A
 constexpr unsigned blockButton = 1, clearButton = 2, panButton = 3;
 constexpr int panelX = 8, panelY = 8, buttonW = 84, buttonH = 24;
 
-const char* toolNames[] = {"Wall 1x1","2x2","3x3","4x4","Gate","Trap","Select","Terrain","baseunit1","baseunit2","baseunit3","Player","Base","Turret"};
+using B=BuildingType;
+using U=UnitType;
+struct Tool {
+    const char* label;
+    B building=B::Count;
+    U unit=U::Count;
+};
+constexpr Tool tools[]={
+    {"Wall",B::Wall},{"2x2",B::Size2},{"3x3",B::Size3},
+    {"4x4",B::Size4},{"Gate",B::Gate},{"Elec Trap",B::ElectricTrap},
+    {"Select"},{"Terrain"},{"baseunit1",B::Count,U::baseunit1},
+    {"baseunit2",B::Count,U::baseunit2},{"baseunit3",B::Count,U::baseunit3},{"Player",B::Count,U::Player},
+    {"Base",B::Base},{"Turret",B::Turret},{"V: Horde"},
+    {"Normal",B::Count,U::NormalZombie},{"Fast",B::Count,U::FastZombie},{"Heavy",B::Count,U::HeavyZombie},
+    {"Boss",B::Count,U::BossZombie},{"MG Tower",B::MachineGunTower},{"Cannon",B::CannonTower},
+    {"Flame",B::FlameTower},{"Piercing",B::PiercingTower}
+};
+constexpr int modeButton=14, toolCount=static_cast<int>(std::size(tools));
+constexpr int helpY=panelY+(toolCount+2)/3*buttonH;
 
 const char* buildingName(BuildingType t) {
-    if(t==BuildingType::Base) return "Base";
-    if(t==BuildingType::Turret) return "Turret";
-    return toolNames[static_cast<int>(t)];
+    for(const auto& entry:tools) if(entry.building==t) return entry.label;
+    return "?";
 }
 ALLEGRO_COLOR factionColor(Team t) {
     return t==Team::Blue ? al_map_rgb(51,115,205) : al_map_rgb(194,70,63);
@@ -31,7 +48,33 @@ int toolAt(Vec2 p) {
     if (p.x < panelX || p.y < panelY) return -1;
     int col = int(p.x-panelX)/buttonW, row = int(p.y-panelY)/buttonH;
     int index = row*3+col;
-    return col<3 && index<static_cast<int>(sizeof(toolNames)/sizeof(toolNames[0])) ? index : -1;
+    return col<3 && index<toolCount ? index : -1;
+}
+void drawDamageArea(const Camera& camera,const AttackArea& area) {
+    Vec2 p=camera.toScreen(area.origin);
+    double scale=camera.toScreen({area.origin.x+1,area.origin.y}).x-p.x;
+    const auto& shape=area.shape;
+    const auto color=al_map_rgb(255,156,38);
+    float x=float(p.x), y=float(p.y), r=float(shape.radius*scale);
+    if(shape.kind==AttackShape::Circle) {
+        al_draw_circle(x,y,r,color,2);
+    } else if(shape.kind==AttackShape::Sector) {
+        double a=std::atan2(area.facing.y,area.facing.x), h=area.halfAngle();
+        al_draw_arc(x,y,r,float(a-h),float(2*h),color,2);
+        for(double edge:{a-h,a+h})
+            al_draw_line(x,y,x+r*float(std::cos(edge)),y+r*float(std::sin(edge)),color,2);
+    } else if(shape.kind==AttackShape::Line) {
+        auto point=[&](double along,double across) {
+            return Vec2{p.x+scale*(along*area.facing.x-across*area.facing.y),
+                        p.y+scale*(along*area.facing.y+across*area.facing.x)};
+        };
+        double h=shape.width*.5;
+        Vec2 corners[]={point(0,-h),point(shape.length,-h),point(shape.length,h),point(0,h)};
+        for(int i=0;i<4;++i) {
+            Vec2 a=corners[i], b=corners[(i+1)%4];
+            al_draw_line(float(a.x),float(a.y),float(b.x),float(b.y),color,2);
+        }
+    }
 }
 void outline(Vec2 a, Vec2 b, ALLEGRO_COLOR color, bool dashed) {
     if (!dashed) {
@@ -121,6 +164,16 @@ void Game::handle(const ALLEGRO_EVENT& e) {
         case ALLEGRO_KEY_Q: showNames = !showNames; break;
         case ALLEGRO_KEY_W: showOccupancy = !showOccupancy; break;
         case ALLEGRO_KEY_R: if (!dragging && selected) rejected=!units.toggleGate(selected); break;
+        case ALLEGRO_KEY_Z:
+        case ALLEGRO_KEY_C:
+            if(!dragging) {
+                auto result=units.setPlayerGates(team,e.keyboard.keycode==ALLEGRO_KEY_Z);
+                rejected=result!=Units::GateResult::Done;
+                commandError=result==Units::GateResult::NoPlayer ? "No Player on this team" :
+                             result==Units::GateResult::Blocked ? "Some gates could not close safely" : "";
+            }
+            break;
+        case ALLEGRO_KEY_V: if(!dragging) spawnWander=!spawnWander; break;
         case ALLEGRO_KEY_TAB:
             if(!dragging) {
                 team=team==Team::Blue ? Team::Red : Team::Blue;
@@ -137,10 +190,11 @@ void Game::handle(const ALLEGRO_EVENT& e) {
             }
             break;
         case ALLEGRO_KEY_T: attackClick=false; if (!dragging) for (auto id:selectedUnits) units.stop(id); break;
+        case ALLEGRO_KEY_B: showAttacks=!showAttacks; break;
         case ALLEGRO_KEY_Y: showBodies=!showBodies; break;
         case ALLEGRO_KEY_U: showRadii=!showRadii; break;
         case ALLEGRO_KEY_OPENBRACE:
-            debugType=static_cast<UnitType>((static_cast<int>(debugType)+1)%4);
+            debugType=static_cast<UnitType>((static_cast<int>(debugType)+1)%static_cast<int>(UnitType::Count));
             break;
         case ALLEGRO_KEY_P: showFlow=!showFlow; break;
         case ALLEGRO_KEY_H: showAttackRange=!showAttackRange; break;
@@ -189,6 +243,10 @@ void Game::handle(const ALLEGRO_EVENT& e) {
             if (e.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN && e.mouse.button == blockButton) {
                 attackClick=false;
                 commandError.clear();
+                if(button==modeButton) {
+                    spawnWander=!spawnWander;
+                    break;
+                }
                 tool = button;
                 selectedUnits.clear();
                 selected = 0;
@@ -220,12 +278,12 @@ void Game::handle(const ALLEGRO_EVENT& e) {
                 if (tool == selectTool) {
                     addSelection=shiftDown();
                     selectionStart=camera.toWorld(mouse);
-                } else if(tool>=terrainTool+5) {
-                    rejected=!units.place(tool==terrainTool+5 ? BuildingType::Base : BuildingType::Turret,cell,team);
-                } else if (tool>terrainTool) {
-                    rejected=!units.spawn(static_cast<UnitType>(tool-terrainTool-1),camera.toWorld(mouse),team);
-                } else {
-                    rejected = !units.place(static_cast<BuildingType>(tool),cell,team);
+                } else if(tools[tool].building!=B::Count) {
+                    rejected=!units.place(tools[tool].building,cell,team);
+                } else if (tools[tool].unit!=U::Count) {
+                    auto type=tools[tool].unit;
+                    auto mode=spawnWander && type!=UnitType::Player ? Behavior::Wander : Behavior::Horde;
+                    rejected=!units.spawn(type,camera.toWorld(mouse),team,mode);
                 }
             }
             break;
@@ -308,12 +366,17 @@ void Game::render() {
     if (showFlow) drawFlow();
     drawUnits();
     for(const auto& effect:units.effects()) {
+        if(effect.kind==CombatEffect::Blast) {
+            if(showAttacks) drawDamageArea(camera,effect.area);
+            continue;
+        }
+        if(!showAttacks && effect.kind==CombatEffect::Shot) continue;
         auto origin=camera.toScreen(effect.from),impact=camera.toScreen(effect.to);
         float x=float(impact.x),y=float(impact.y);
         float radius=float(camera.toScreen({effect.to.x+effect.radius,effect.to.y}).x-impact.x);
         if(effect.kind==CombatEffect::Shot)
             al_draw_line(float(origin.x),float(origin.y),x,y,al_map_rgb(255,220,90),2);
-        else al_draw_circle(x,y,radius,effect.kind==CombatEffect::Blast ? al_map_rgb(255,156,38) :
+        else al_draw_circle(x,y,radius,
                effect.kind==CombatEffect::Death ? al_map_rgb(220,66,80) : al_map_rgb(255,245,230),2);
     }
     drawTools();
@@ -326,11 +389,11 @@ void Game::render() {
         sampleStart = now;
     }
     std::ostringstream label;
-    label << "Last Fortress | " << (team==Team::Blue ? "Blue" : "Red") << (attackClick ? " | A-move click | " : " | ") << toolNames[tool] << " | " << count << " buildings | " << units.all().size() << " units (" << selectedUnits.size() << " selected) | " << fps << " FPS";
+    label << "Last Fortress | " << (team==Team::Blue ? "Blue" : "Red") << (attackClick ? " | A-move click | " : " | ") << tools[tool].label << " | " << count << " buildings | " << units.all().size() << " units (" << selectedUnits.size() << " selected) | " << fps << " FPS";
     if (const Building* item = buildings.find(selected)) {
         label << " | selected #" << selected << " " << buildingName(item->type())
               << " | " << item->footprint().size() << "x" << item->footprint().size()
-              << (item->blocksMovement() ? " blocking" : " passable");
+              << (item->blocksMovement() ? " blocking" : " passable") << " | Price " << buildingTemplate(item->type()).buildPrice;
     }
     if (selectedUnits.size()==1) {
         for (const auto& unit:units.all()) if (selectedUnits.count(unit.id)) {
@@ -388,6 +451,14 @@ int Game::drawBuildings() const {
             if (al_get_text_width(font.get(),name)>br.x-tl.x) name = glyph;
             al_draw_text(font.get(),white,float((tl.x+br.x)/2),float((tl.y+br.y-8)/2),ALLEGRO_ALIGN_CENTER,name);
         }
+        if(showAttacks && isTower(building.type())) {
+            Vec2 p=camera.toScreen(area.center());
+            float x=float(p.x),y=float(p.y),r=float((br.x-tl.x)*.65);
+            float dx=float(building.facing.x),dy=float(building.facing.y);
+            auto cyan=al_map_rgb(98,242,255);
+            al_draw_line(x+dx*r*.35f,y+dy*r*.35f,x+dx*r,y+dy*r,cyan,2);
+            al_draw_filled_circle(x+dx*r,y+dy*r,3,cyan);
+        }
         if (selected==building.id()) outline(tl,br,al_map_rgb(255,222,98),false);
     });
     return count;
@@ -395,27 +466,29 @@ int Game::drawBuildings() const {
 
 void Game::drawTools() const {
     const auto white = al_map_rgb(255,255,255);
-    if (inside && !dragging && (tool<selectTool || tool>=terrainTool+5) && toolAt(mouse)<0) {
+    if (inside && !dragging && tools[tool].building!=B::Count && toolAt(mouse)<0) {
         Cell anchor = Map::worldToCell(camera.toWorld(mouse));
         if (map.isInside(anchor)) {
-            auto type = tool==terrainTool+5 ? BuildingType::Base : tool==terrainTool+6 ? BuildingType::Turret : static_cast<BuildingType>(tool);
+            auto type = tools[tool].building;
             int side = buildingTemplate(type).size;
             auto color = units.canPlace(type,anchor) ? al_map_rgb(184,255,173) : al_map_rgb(255,85,80);
             outline(camera.toScreen({double(anchor.x),double(anchor.y)}),
                     camera.toScreen({double(anchor.x+side),double(anchor.y+side)}),color,true);
         }
     }
-    al_draw_text(font.get(),white,panelX,panelY+5*buttonH+2,0,
+    al_draw_text(font.get(),white,panelX,helpY+2,0,
                  "Tab: team   A + LMB: attack-move   F: strategic targets   T: stop");
-    al_draw_text(font.get(),white,panelX,panelY+5*buttonH+14,0,
-                 "Shift: select / queue move   I: orders   H: range   D: stats");
+    al_draw_text(font.get(),white,panelX,helpY+14,0,
+                 "Shift: select / queue move   I: orders   H: range   D: stats   B: attacks");
+    al_draw_text(font.get(),white,panelX,helpY+26,0,
+                 "Player gates: Z open / C close   R: toggle selected gate");
     if(rejected && !commandError.empty())
-        al_draw_text(font.get(),al_map_rgb(255,216,90),panelX,panelY+5*buttonH+26,0,commandError.c_str());
-    for (int i=0; i<static_cast<int>(sizeof(toolNames)/sizeof(toolNames[0])); ++i) {
+        al_draw_text(font.get(),al_map_rgb(255,216,90),panelX,helpY+38,0,commandError.c_str());
+    for (int i=0; i<toolCount; ++i) {
         int x=panelX+i%3*buttonW, y=panelY+i/3*buttonH;
         fill({double(x),double(y)},{double(x+buttonW-1),double(y+buttonH-1)},
              i==tool ? al_map_rgb(42,93,141) : al_map_rgb(33,40,48));
-        al_draw_text(font.get(),white,float(x+buttonW/2),float(y+8),ALLEGRO_ALIGN_CENTER,toolNames[i]);
+        al_draw_text(font.get(),white,float(x+buttonW/2),float(y+8),ALLEGRO_ALIGN_CENTER,i==modeButton && spawnWander ? "V: Wander" : tools[i].label);
     }
 }
 
@@ -544,7 +617,7 @@ void Game::drawUnits() const {
             }
         }
         if (showNames) al_draw_textf(font.get(),cyan,x,y-r-10,ALLEGRO_ALIGN_CENTER,
-                                    "%s #%llu",stats.name,static_cast<unsigned long long>(u.id));
+                                    "%s%s #%llu",u.wander ? "[W] " : "",stats.name,static_cast<unsigned long long>(u.id));
     }
     if (selectionStart) {
         Vec2 p=camera.toScreen(*selectionStart);
@@ -565,7 +638,7 @@ void Game::drawUnitDebug() const {
     const auto& stats=unitStats(u.type);
     const auto& attack=weapon(u.type);
     const float left=config::width-284;
-    fill({left,8},{config::width-8,146},al_map_rgb(28,36,44));
+    fill({left,8},{config::width-8,161},al_map_rgb(28,36,44));
     auto white=al_map_rgb(235,243,249);
     auto heading=al_map_rgb(255,216,90);
     auto f=font.get();
@@ -575,7 +648,9 @@ void Game::drawUnitDebug() const {
     al_draw_textf(f,white,left+10,65,0,"Speed %.3f   Now %.3f",stats.speed,std::hypot(u.velocity.x,u.velocity.y));
     al_draw_textf(f,white,left+10,80,0,"Collision %.3f  Sep %.3f",stats.radius,stats.separation);
     al_draw_textf(f,white,left+10,95,0,"Range %.2f   Flow %.2f",attack.range,flowRange(u.type));
-    al_draw_textf(f,white,left+10,110,0,"Cooldown %.2fs   AOE %.2f",u.cooldown,attack.splash);
-    const char* state=u.enemy.id ? "Engaged" : u.waitSeconds>=0 ? "Waiting" : u.route ? "Active" : "Idle";
+    al_draw_textf(f,white,left+10,110,0,"Cooldown %.2fs   AOE %.2f",u.cooldown,attack.area.radius);
+    const char* mode=u.type==UnitType::Player ? "Player" : u.wander ? "Wander" : "Horde";
+    al_draw_textf(f,white,left+10,142,0,"%s   Kill reward %d",mode,u.life.reward);
+    const char* state=u.wander ? (u.wander->moveLeft>0 ? "Wandering" : "Resting") : u.enemy.id ? "Engaged" : u.waitSeconds>=0 ? "Waiting" : u.route ? "Active" : "Idle";
     al_draw_textf(f,heading,left+10,127,0,"%s   Queued %zu/%d",state,u.queuedOrders.size(),config::maxQueuedOrders);
 }

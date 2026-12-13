@@ -1,7 +1,7 @@
 ﻿#include "BuildingManager.hpp"
 
 bool BuildingManager::canPlace(BuildingType type, Cell a) const {
-    if (type < BuildingType::Size1 || type > BuildingType::Turret || !map_.isInside(a)) return false;
+    if (type < BuildingType::Size1 || type >= BuildingType::Count || !map_.isInside(a)) return false;
     int side = buildingTemplate(type).size;
     if (side > map_.width()-a.x || side > map_.height()-a.y) return false;
     bool valid = true;

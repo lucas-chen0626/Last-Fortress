@@ -1,17 +1,19 @@
 ﻿#pragma once
 #include "Combat.hpp"
 #include <cstdint>
+#include <iterator>
 
-enum class BuildingType { Size1, Size2, Size3, Size4, Gate, Trap, Base, Turret };
+enum class BuildingType { Size1, Size2, Size3, Size4, Gate, Trap, Base, Turret,
+                          MachineGunTower, CannonTower, FlameTower, PiercingTower, Count,
+                          Wall=Size1, ElectricTrap=Trap };
+static_assert(std::size(balance::buildings)==static_cast<size_t>(BuildingType::Count));
+constexpr bool isTower(BuildingType type) {
+    return type==BuildingType::Turret || type==BuildingType::MachineGunTower ||
+           type==BuildingType::CannonTower || type==BuildingType::FlameTower ||
+           type==BuildingType::PiercingTower;
+}
 enum class BuildingState { Alive, PendingRemoval };
 
-struct BuildingTemplate {
-    int size;
-    double maxHP;
-    bool blocksMovement;
-    bool canToggle;
-    void validate() const;
-};
 const BuildingTemplate& buildingTemplate(BuildingType type);
 
 class Footprint {
@@ -52,6 +54,7 @@ public:
     Vitality life;
     double cooldown=0;
     TargetId enemy;
+    Vec2 facing{1,0};
 private:
     BuildingId identifier;
     BuildingType kind;

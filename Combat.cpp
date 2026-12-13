@@ -4,12 +4,29 @@
 #include <limits>
 
 const Weapon& weapon(UnitType t) {
-    return t==UnitType::Player ? combat::player : combat::melee[static_cast<size_t>(t)];
+    return unitStats(t).weapon;
 }
 double flowRange(UnitType type) {
-    return type==UnitType::Player ? combat::player.range : combat::meleeFlowRange;
+    return unitStats(type).flowRange;
 }
 namespace {
+constexpr double hitEpsilon=1e-8;
+// Flat-ended oriented rectangle. Zero width also tests a sector boundary ray.
+bool stripIntersects(Vec2 offset,Vec2 axis,double length,double halfWidth,const CombatBody& b) {
+    double along=offset.x*axis.x+offset.y*axis.y;
+    double across=std::abs(offset.y*axis.x-offset.x*axis.y);
+    if(!b.key.building) {
+        double dx=along-std::clamp(along,0.,length);
+        double dy=std::max(0.,across-halfWidth);
+        return dx*dx+dy*dy<=(b.size+hitEpsilon)*(b.size+hitEpsilon);
+    }
+    // Separating axes of both rectangles: forward, transverse, world X and Y.
+    double x=std::abs(axis.x), y=std::abs(axis.y), h=length*.5;
+    double projected=b.size*(x+y)+hitEpsilon;
+    return std::abs(along-h)<=h+projected && across<=halfWidth+projected &&
+           std::abs(offset.x-axis.x*h)<=b.size+h*x+halfWidth*y+hitEpsilon &&
+           std::abs(offset.y-axis.y*h)<=b.size+h*y+halfWidth*x+hitEpsilon;
+}
 double separation(const CombatBody& a,const CombatBody& b) {
     if(!a.key.building) return std::max(0.,b.distanceTo(a.center)-a.size);
     if(!b.key.building) return std::max(0.,a.distanceTo(b.center)-b.size);
@@ -53,16 +70,41 @@ double CombatBody::distanceTo(Vec2 p) const {
     return key.building ? std::hypot(std::max(0.,x-size),std::max(0.,y-size)) :
                           std::max(0.,std::hypot(x,y)-size);
 }
+bool AttackArea::intersects(const CombatBody& b) const {
+    if(shape.kind==AttackShape::Single) return b.key==target;
+    Vec2 offset{b.center.x-origin.x,b.center.y-origin.y};
+    if(shape.kind==AttackShape::Line)
+        return stripIntersects(offset,facing,shape.length,shape.width*.5,b);
+
+    if(b.distanceTo(origin)>shape.radius+hitEpsilon) return false;
+    if(shape.kind==AttackShape::Circle) return true;
+
+    // Sector: if the nearest point is outside the angle, any intersection
+    // must cross a radial edge. This also catches squares with no corner inside.
+    Vec2 p=offset;
+    if(b.key.building) {
+        p.x-=std::clamp(p.x,-b.size,b.size);
+        p.y-=std::clamp(p.y,-b.size,b.size);
+    }
+    const double c=std::cos(halfAngle()), s=std::sin(halfAngle());
+    if(p.x*facing.x+p.y*facing.y+hitEpsilon>=std::hypot(p.x,p.y)*c) return true;
+    for(double turn:{-s,s}) {
+        Vec2 ray{facing.x*c-facing.y*turn,facing.y*c+facing.x*turn};
+        if(stripIntersects(offset,ray,shape.radius,0,b)) return true;
+    }
+    return false;
+}
 std::vector<CombatBody> Units::bodies() const {
     std::vector<CombatBody> scene;
     for(const auto& u:units) if(!u.removed)
         scene.push_back({{false,u.id},u.team,u.position,unitStats(u.type).radius,true,
                          u.type==UnitType::Player ? combat::playerCost : -1.});
     buildings.forEachAlive([&](const Building& b){
+        bool tower=isTower(b.type());
         double cost=b.type()==BuildingType::Base ? combat::baseCost :
-                    b.type()==BuildingType::Turret ? combat::turretCost : -1.;
+                    tower ? combat::turretCost : -1.;
         scene.push_back({{true,b.id()},b.team,b.footprint().center(),b.footprint().size()/2.,
-                         b.type()==BuildingType::Base || b.type()==BuildingType::Turret,cost});
+                         b.type()==BuildingType::Base || tower,cost});
     });
     return scene;
 }
@@ -184,8 +226,11 @@ std::shared_ptr<Route> Units::routeFor(const Unit& unit,Order order,Vec2 point,T
     return r;
 }
 bool Units::command(const std::set<UnitId>& ids,Order order,Vec2 point,TargetId object) {
-    if(std::none_of(ids.begin(),ids.end(),[&](UnitId id){return find(id)!=nullptr;})) {
-        navStatus="Select a unit first";
+    if(std::none_of(ids.begin(),ids.end(),[&](UnitId id){
+        auto u=find(id);
+        return u && !u->wander;
+    })) {
+        navStatus="Select a controllable unit";
         return false;
     }
     if((order==Order::Move || order==Order::Advance) && !map.isInside(Map::worldToCell(point))) {
@@ -199,7 +244,7 @@ bool Units::command(const std::set<UnitId>& ids,Order order,Vec2 point,TargetId 
     bool missingObjective=false;
     for(auto id:ids) {
         auto u=find(id);
-        if(!u) continue;
+        if(!u || u->wander) continue;
         if(order==Order::Siege && std::none_of(scene.begin(),scene.end(),[&](const CombatBody& b){
             return b.team!=u->team && b.goalCost>=0;
         })) {
@@ -220,25 +265,35 @@ bool Units::command(const std::set<UnitId>& ids,Order order,Vec2 point,TargetId 
     return accepted;
 }
 
+std::uint64_t Units::takeKillRewards(Team team) {
+    auto& pending=pendingRewards[static_cast<size_t>(team)];
+    auto result=pending;
+    pending=0;
+    return result;
+}
+
 void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
     for(auto& v:visuals) v.time-=dt;
     visuals.erase(std::remove_if(visuals.begin(),visuals.end(),[](const auto& v){return v.time<=0;}),visuals.end());
-    struct Hit { TargetId target; double raw; Vec2 center; };
+    struct Hit { TargetId target; double raw; Vec2 center; Team attacker; };
     std::vector<Hit> hits;
-    auto fire=[&](const CombatBody& source,const CombatBody& victim,const Weapon& w) {
+    auto fire=[&](const CombatBody& source,const CombatBody& victim,const Weapon& w,Vec2 facing) {
         visuals.push_back({source.center,victim.center,0,.12,CombatEffect::Shot});
-        if(!w.splash) { hits.push_back({victim.key,w.damage,victim.center}); return; }
-        visuals.push_back({victim.center,victim.center,w.splash,.22,CombatEffect::Blast});
-        for(const auto& b:scene) {
-            double bound=b.size+w.splash;
-            if(b.team!=source.team && std::abs(b.center.x-victim.center.x)<=bound &&
-               std::abs(b.center.y-victim.center.y)<=bound && b.distanceTo(victim.center)<=w.splash)
-                hits.push_back({b.key,w.damage,b.center});
+        Vec2 origin=w.area.kind==AttackShape::Circle ? victim.center : source.center;
+        AttackArea area{w.area,origin,facing,victim.key};
+        auto collect=[&](const CombatBody& b) {
+            if(b.team!=source.team && area.intersects(b))
+                hits.push_back({b.key,w.damage,b.center,source.team});
+        };
+        if(w.area.kind==AttackShape::Single) collect(victim);
+        else {
+            visuals.push_back({origin,origin,w.area.radius,.32,CombatEffect::Blast,area});
+            for(const auto& b:scene) collect(b);
         }
     };
     auto engage=[&](const CombatBody& source,const Weapon& w,TargetId& enemy,double& cooldown,
-                    const Route* route,BuildingId obstacle) {
-        auto valid=[&](const CombatBody* b){return b && b->team!=source.team && separation(source,*b)<=w.range+1e-8;};
+                    Vec2& facing,const Route* route,BuildingId obstacle) {
+        auto valid=[&](const CombatBody* b){return b && b->team!=source.team && separation(source,*b)<=w.range+hitEpsilon;};
         const CombatBody* victim=nullptr;
         if(route && route->order==Order::Attack) victim=lookup(scene,route->object);
         if(!valid(victim)) victim=lookup(scene,{true,obstacle});
@@ -247,7 +302,7 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
             victim=lookup(scene,enemy);
             if(!valid(victim) || (route && !victim->incidental)) {
                 victim=nullptr;
-                double best=w.range+1e-8;
+                double best=w.range+hitEpsilon;
                 for(const auto& b:scene) if(b.team!=source.team && (!route || b.incidental)) {
                     double d=separation(source,b);
                     if(d<=best && (!victim || d<best)) { best=d; victim=&b; }
@@ -256,23 +311,28 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
         }
         if(!valid(victim)) { enemy={}; return; }
         enemy=victim->key;
-        if(cooldown<=1e-8) {fire(source,*victim,w); cooldown=w.interval;}
+        Vec2 delta{victim->center.x-source.center.x,victim->center.y-source.center.y};
+        double distance=std::hypot(delta.x,delta.y);
+        if(distance>hitEpsilon) facing={delta.x/distance,delta.y/distance};
+        if(cooldown<=1e-8) {fire(source,*victim,w,facing); cooldown=w.interval;}
     };
     for(const auto& body:scene) {
         if(body.key.building) {
             auto b=buildings.find(body.key.id);
-            if(b->type()!=BuildingType::Turret) continue;
+            if(!isTower(b->type())) continue;
+            const auto& attack=buildingTemplate(b->type()).weapon;
             b->cooldown=std::max(0.,b->cooldown-dt);
-            engage(body,combat::turret,b->enemy,b->cooldown,nullptr,0);
+            engage(body,attack,b->enemy,b->cooldown,b->facing,nullptr,0);
         } else {
             auto u=find(body.key.id);
+            if(u->wander) continue;
             u->cooldown=std::max(0.,u->cooldown-dt);
             auto r=u->route.get();
             if(r && r->order==Order::Move) continue;
             if(r && ((r->order==Order::Attack && !lookup(scene,r->object)) ||
                      (r->order==Order::Siege && r->goals.empty()))) { clearOrder(*u); continue; }
             if(r && r->generation!=u->checkedRevision) u->obstacle=0;
-            engage(body,weapon(u->type),u->enemy,u->cooldown,r,u->obstacle);
+            engage(body,weapon(u->type),u->enemy,u->cooldown,u->facing,r,u->obstacle);
             if(u->enemy.id) {
                 u->waitSeconds=-1; u->stallSeconds=0; u->bestRemaining=std::numeric_limits<double>::infinity();
             }
@@ -288,6 +348,7 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
         bool died=life->current<=0;
         visuals.push_back({hit.center,hit.center,died?.7:.22,died?.3:.12,died?CombatEffect::Death:CombatEffect::Hit});
         anyDeath|=died;
+        if(died && life->reward>0) pendingRewards[static_cast<size_t>(hit.attacker)]+=life->reward;
         if(died && u) {
             cancelOrders(*u);
             u->removed=true;

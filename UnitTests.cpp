@@ -14,6 +14,74 @@ struct Scene {
     Units units{map,buildings};
 };
 
+void wandering() {
+    for(auto t:{T::baseunit1,T::baseunit2,T::baseunit3}) {
+        Scene s;
+        const auto& stats=unitStats(t);
+        const Vec2 home{32-stats.radius,40.5};
+        auto base=s.buildings.place(BuildingType::Base,{32,39},Team::Blue);
+        auto id=s.units.spawn(t,home,Team::Red,Behavior::Wander);
+        assert(base && id && !s.units.command({id},Order::Siege));
+        assert(!s.units.appendMove({id},{42,40}));
+        bool moved=false,rested=false,turned=false;
+        Vec2 previous{};
+        for(int i=0;i<1800;++i) {
+            s.units.update(tick);
+            const auto& u=s.units.all().front();
+            assert(u.wander && !u.route && !u.enemy.id && u.queuedOrders.empty());
+            assert(!s.units.observedRoute(t,Team::Red));
+            assert(u.life.reward==stats.reward*balance::wanderRewardMultiplier);
+            assert(s.units.clearPath(u.position,u.position,stats.radius));
+            double d=std::hypot(u.position.x-home.x,u.position.y-home.y);
+            assert(d<=config::wanderRadius+1e-7);
+            moved|=d>.4;
+            rested|=u.wander->moveLeft<=0 && u.wander->turnLeft>0 && near(std::hypot(u.velocity.x,u.velocity.y),0);
+            if(i && !near(u.facing.x,previous.x)) turned=true;
+            previous=u.facing;
+        }
+        assert(moved && turned && rested);
+        assert(s.buildings.find(base)->hp()==s.buildings.find(base)->maxHP());
+        auto h=s.units.spawn(t,{22,40},Team::Red);
+        assert(h && s.units.command({id,h},Order::Siege));
+        assert(s.units.appendMove({id,h},{23,40}));
+        assert(!s.units.all()[0].route && s.units.all()[0].queuedOrders.empty());
+        assert(s.units.all()[1].route && s.units.all()[1].life.reward==stats.reward);
+    }
+}
+void wanderPush() {
+    Scene s;
+    auto a=s.units.spawn(T::baseunit2,{30,40},Team::Red,Behavior::Wander);
+    auto b=s.units.spawn(T::baseunit2,{31.75,40},Team::Red);
+    assert(a && b);
+    s.units.update(tick);
+    const auto& w=s.units.all()[0];
+    assert(w.position.x<30 && s.units.all()[1].position.x>31.75);
+    assert(!w.enemy.id && !s.units.all()[1].enemy.id && !w.route);
+    assert(w.wander->home.x==30);
+}
+void trappedWanderer() {
+    Scene s;
+    for(int x=29;x<=31;++x) for(int y=39;y<=41;++y)
+        if(x!=30 || y!=40) s.map.setTerrain({x,y},Terrain::Blocked);
+    assert(s.units.spawn(T::baseunit1,{30.5,40.5},Team::Red,Behavior::Wander));
+    s.units.update(tick);
+    const auto& u=s.units.all().front();
+    auto initial=u.facing;
+    bool redirected=false;
+    for(int i=0;i<60;++i) {
+        s.units.update(tick);
+        redirected|=!near(initial.x,u.facing.x);
+        assert(s.units.clearPath(u.position,u.position,unitStats(u.type).radius));
+    }
+    assert(redirected);
+    s.map.setTerrain({31,40},Terrain::Walkable);
+    bool exited=false;
+    for(int i=0;i<1800 && !exited;++i) {
+        s.units.update(tick);
+        exited=u.position.x>31;
+    }
+    assert(exited);
+}
 void movement() {
     Scene s;
     auto& u=s.units;
@@ -111,6 +179,70 @@ void changes() {
     assert(trapped.map.walkRevision()==revision && trapped.map.canBuild({21,21}));
     assert(near(trapped.units.all()[0].position.x,21.5));
 }
+void playerGates() {
+    using Result=Units::GateResult;
+    Scene s;
+    auto& u=s.units;
+    auto set=[&](bool open){return u.setPlayerGates(Team::Blue,open);};
+    auto gate=[&](Cell c){assert(u.place(BuildingType::Gate,c));};
+    gate({72,70}); gate({72,69}); gate({74,70}); // Last gate touches radius 4.
+    gate({71,72}); // Corner touches +45 degrees.
+    gate({71,73}); gate({75,70}); gate({68,70}); gate({83,70});
+    assert(u.place(BuildingType::Gate,{73,70},Team::Red));
+    assert(u.place(BuildingType::Wall,{72,71}));
+    auto rev=s.map.walkRevision();
+    assert(u.spawn(T::Player,{50,67},Team::Red));
+    assert(set(true)==Result::NoPlayer && s.map.walkRevision()==rev);
+    auto player=u.spawn(T::Player,{70,70});
+    assert(player && u.spawn(T::Player,{81,70}));
+    auto walker=u.spawn(T::baseunit1,{69,74});
+    assert(walker && u.moveGroup({walker},{80,74}));
+    auto route=u.all().back().route;
+    auto generation=route->generation;
+    assert(set(false)==Result::Done && s.map.walkRevision()==rev);
+    assert(set(true)==Result::Done && s.map.walkRevision()==rev+4);
+    assert(s.map.isWalkable({72,70}) && s.map.isWalkable({72,69}));
+    assert(s.map.isWalkable({74,70}) && s.map.isWalkable({71,72}));
+    for(Cell c:{Cell{71,73},{75,70},{68,70},{83,70},{73,70},{72,71}})
+        assert(!s.map.isWalkable(c));
+    assert(set(true)==Result::Done && s.map.walkRevision()==rev+4);
+    assert(route->generation==generation);
+    u.update(tick);
+    assert(route->generation==generation+1);
+    assert(set(true)==Result::Done);
+    u.update(tick);
+    assert(route->generation==generation+1);
+    assert(set(false)==Result::Done && s.map.walkRevision()==rev+8);
+    u.update(tick);
+    assert(route->generation==generation+2);
+    assert(u.moveGroup({player},{69.5,70}));
+    u.update(tick);
+    assert(set(true)==Result::Done && s.map.isWalkable({68,70}) && !s.map.isWalkable({72,70}));
+    u.remove(player);
+    assert(set(true)==Result::Done && s.map.isWalkable({83,70}));
+}
+void safeGateBatch() {
+    using Result=Units::GateResult;
+    Scene s;
+    auto& u=s.units;
+    assert(u.spawn(T::Player,{70,70.5}));
+    assert(u.place(BuildingType::Gate,{73,70}) && u.place(BuildingType::Gate,{71,70}));
+    for(int y=69;y<=71;y++) for(int x=72;x<=74;x++)
+        if(x!=73 || y!=70) assert(s.map.setTerrain({x,y},Terrain::Blocked));
+    assert(u.setPlayerGates(Team::Blue,true)==Result::Done);
+    auto trapped=u.spawn(T::baseunit1,{73.5,70.5});
+    auto other=u.spawn(T::baseunit1,{71.5,70.5});
+    assert(trapped && other);
+    auto rev=s.map.walkRevision();
+    assert(u.setPlayerGates(Team::Blue,false)==Result::Blocked);
+    assert(s.map.isWalkable({73,70}) && !s.map.isWalkable({71,70}));
+    assert(s.map.walkRevision()==rev+1 && near(u.all()[1].position.x,73.5));
+    auto p=u.all()[2].position;
+    assert(u.clearPath(p,p,unitStats(T::baseunit1).radius));
+    assert(u.setPlayerGates(Team::Blue,false)==Result::Blocked && s.map.walkRevision()==rev+1);
+    u.remove(trapped);
+    assert(u.setPlayerGates(Team::Blue,false)==Result::Done && !s.map.isWalkable({73,70}));
+}
 void separation() {
     Scene s;
     auto a=s.units.spawn(T::baseunit1,{30,15});
@@ -159,4 +291,4 @@ void crowd() {
     }
 }
 }
-void testUnits() { movement(); changes(); separation(); wallPressure(); crowd(); }
+void testUnits() { wandering(); wanderPush(); trappedWanderer(); movement(); changes(); playerGates(); safeGateBatch(); separation(); wallPressure(); crowd(); }

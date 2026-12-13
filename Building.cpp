@@ -5,11 +5,6 @@
 #include <stdexcept>
 
 namespace {
-constexpr BuildingTemplate templates[] = {
-    {1, 100, true, false}, {2, 200, true, false},
-    {3, 300, true, false}, {4, 400, true, false},
-    {1, 100, true, true},  {1, 100, false, false}, {3,450,true,false}, {2,180,true,false}
-};
 void validateSize(int size) {
     if (size < 1 || size > 4) throw std::invalid_argument("Building size must be 1 to 4");
 }
@@ -23,9 +18,9 @@ void BuildingTemplate::validate() const {
 
 const BuildingTemplate& buildingTemplate(BuildingType type) {
     const int index = static_cast<int>(type);
-    if (index < 0 || index >= static_cast<int>(sizeof(templates)/sizeof(templates[0])))
+    if (index < 0 || index >= static_cast<int>(sizeof(balance::buildings)/sizeof(balance::buildings[0])))
         throw std::invalid_argument("Unknown building type");
-    return templates[index];
+    return balance::buildings[index];
 }
 
 Footprint::Footprint(Cell anchor, int size) : origin(anchor), side(size) {
@@ -40,7 +35,8 @@ Vec2 Footprint::center() const {
 }
 
 Building::Building(BuildingId id, BuildingType type, Cell anchor,Team faction)
-    : team(faction), life{buildingTemplate(type).maxHP,type==BuildingType::Base ? 3. : 0.,false,5}, identifier(id), kind(type), area(anchor, buildingTemplate(type).size),
+    : team(faction), life{buildingTemplate(type).maxHP,buildingTemplate(type).armor,false,buildingTemplate(type).reward},
+      identifier(id), kind(type), area(anchor, buildingTemplate(type).size),
       blocking(buildingTemplate(type).blocksMovement) {
     if (id == 0) throw std::invalid_argument("Building ID zero is reserved");
     buildingTemplate(type).validate();

@@ -2,17 +2,15 @@
 #include "BuildingManager.hpp"
 #include "FlowField.hpp"
 #include <set>
+#include <random>
 #include <array>
 #include <optional>
 #include <vector>
 
-enum class UnitType { baseunit1, baseunit2, baseunit3, Player };
+enum class UnitType { baseunit1, baseunit2, baseunit3, Player,
+                      NormalZombie, FastZombie, HeavyZombie, BossZombie, Count };
+static_assert(std::size(balance::units)==static_cast<size_t>(UnitType::Count));
 using UnitId = std::uint64_t;
-struct UnitStats {
-    const char* name;
-    double radius, separation, speed, weight;
-    int maxHP;
-};
 const UnitStats& unitStats(UnitType type);
 const Weapon& weapon(UnitType type);
 double flowRange(UnitType type);
@@ -38,7 +36,14 @@ struct Route {
     std::uint64_t generation=0;
 };
 struct QueuedOrder { Order order; Vec2 destination; };
+enum class Behavior { Horde, Wander };
+struct WanderState {
+    Vec2 home;
+    std::minstd_rand random;
+    double moveLeft=0, turnLeft=0, stalled=0;
+};
 struct Unit {
+    std::optional<WanderState> wander;
     UnitId id;
     UnitType type;
     Vec2 position;
@@ -68,7 +73,9 @@ class Units {
 public:
     Units(Map& map, BuildingManager& buildings) : map(map), buildings(buildings) {}
     const std::vector<Unit>& all() const { return units; }
-    UnitId spawn(UnitType type, Vec2 point,Team team=Team::Blue);
+    UnitId spawn(UnitType type, Vec2 point,Team team=Team::Blue,Behavior behavior=Behavior::Horde);
+    // Drain once per team. Combat kills only, independent of cleanup.
+    std::uint64_t takeKillRewards(Team team);
     void move(UnitId id, Vec2 point);
     bool appendMove(const std::set<UnitId>& ids,Vec2 destination,Order order=Order::Move);
     bool moveGroup(const std::set<UnitId>& ids,Vec2 destination);
@@ -89,6 +96,8 @@ public:
     bool canPlace(BuildingType type, Cell anchor) const;
     bool place(BuildingType type, Cell anchor,Team team=Team::Blue);
     bool toggleGate(BuildingId id);
+    enum class GateResult { Done, NoPlayer, Blocked };
+    GateResult setPlayerGates(Team team,bool open);
     bool paint(Cell cell, Terrain value);
 private:
     struct Shift { std::size_t index; Vec2 point; };
@@ -100,11 +109,12 @@ private:
     Map& map;
     BuildingManager& buildings;
     std::vector<Unit> units;
-    NavigationGrid makeGrid(UnitType type);
-    static constexpr size_t typeCount=static_cast<size_t>(UnitType::baseunit3)+1;
-    std::array<NavigationGrid,typeCount> grids{makeGrid(UnitType::baseunit1),
-        makeGrid(UnitType::baseunit2),makeGrid(UnitType::baseunit3)};
-    static size_t layer(UnitType t) { return t==UnitType::Player ? 0 : static_cast<size_t>(t); }
+    NavigationGrid makeGrid(double radius);
+    std::array<NavigationGrid,3> grids{makeGrid(balance::small),makeGrid(balance::medium),makeGrid(balance::large)};
+    static size_t layer(UnitType t) {
+        const double radius=unitStats(t).radius;
+        return radius==balance::small ? 0 : radius==balance::medium ? 1 : 2;
+    }
     std::map<std::pair<Team,size_t>,NavigationGrid> attackGrids;
     std::vector<std::shared_ptr<Route>> routes;
     std::vector<CombatEffect> visuals;
@@ -120,5 +130,7 @@ private:
     static void cancelOrders(Unit& u);
     const char* navStatus="No route";
     std::optional<Vec2> flowWaypoint(Unit& unit,double dt);
+    void wanderStep(Unit& u,double dt);
+    std::array<std::uint64_t,2> pendingRewards{};
     UnitId nextId = 1;
 };

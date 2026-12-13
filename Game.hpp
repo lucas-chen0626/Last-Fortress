@@ -22,6 +22,7 @@ private:
     void render();
     int drawBuildings() const;
     Team team=Team::Blue;
+    bool spawnWander=false;
     bool attackClick=false;
     std::string commandError;
     const Route* debugRoute() const;
@@ -40,14 +41,14 @@ private:
     Units units{map,buildings};
     std::set<UnitId> selectedUnits;
     std::optional<Vec2> selectionStart;
-    bool showBodies=true, showRadii=false, showGoals=true;
+    bool showAttacks=true, showBodies=true, showRadii=false, showGoals=true;
     bool addSelection=false, showAttackRange=false, showDetails=true;
     Camera camera;
     std::unique_ptr<ALLEGRO_DISPLAY, decltype(&al_destroy_display)> display{nullptr, al_destroy_display};
     std::unique_ptr<ALLEGRO_TIMER, decltype(&al_destroy_timer)> timer{nullptr, al_destroy_timer};
     std::unique_ptr<ALLEGRO_EVENT_QUEUE, decltype(&al_destroy_event_queue)> queue{nullptr, al_destroy_event_queue};
     std::unique_ptr<ALLEGRO_FONT, decltype(&al_destroy_font)> font{nullptr, al_destroy_font};
-    static constexpr int selectTool = static_cast<int>(BuildingType::Trap) + 1;
+    static constexpr int selectTool = 6;
     static constexpr int terrainTool = selectTool + 1;
     int tool = selectTool;
     BuildingId selected = 0;
