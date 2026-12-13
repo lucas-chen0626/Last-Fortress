@@ -47,7 +47,7 @@ bool mayChangeDistances(const Route& route,const NavigationGrid& grid,const Map&
         if(route.order==Order::Move || route.order==Order::Advance) {
             if(near(route.point,pad)) return true;
         } else for(const auto& goal:route.goals)
-            if(near(goal.center,goal.size+flowRange(route.type)+radius+pad)) return true;
+            if(near(goal.center,goal.size+route.goalRange+radius+pad)) return true;
         int left=std::max(0,int(std::floor((x-pad)/config::navSpacing)));
         int right=std::min(grid.columns-1,int(std::ceil((x+1+pad)/config::navSpacing)));
         int top=std::max(0,int(std::floor((y-pad)/config::navSpacing)));
@@ -162,7 +162,7 @@ void Units::refreshRoute(Route& r,const std::vector<CombatBody>& scene) {
     r.goals=std::move(goals); r.sampledAt=now; ++r.generation;
     if(r.order==Order::Move) { r.field.build(physical,r.point); return; }
     std::vector<FlowSeed> seeds;
-    const double radius=unitStats(r.type).radius,reach=radius+flowRange(r.type);
+    const double radius=unitStats(r.type).radius,reach=radius+r.goalRange;
     auto collect=[&](Vec2 center,double extent,auto visit) {
         double step=config::navSpacing;
         int x0=std::max(0,int(std::floor((center.x-extent)/step)));
@@ -215,15 +215,40 @@ void Units::refreshRoute(Route& r,const std::vector<CombatBody>& scene) {
     r.field.build(grid,seeds,physical,combat::wallMultiplier);
 }
 std::shared_ptr<Route> Units::routeFor(const Unit& unit,Order order,Vec2 point,TargetId object) {
+    double reach=(order==Order::Attack || order==Order::Siege) ? unit.currentFlowRange() : 0;
     auto it=std::find_if(routes.begin(),routes.end(),[&](const auto& r){
-        return r->team==unit.team && r->type==unit.type && r->order==order && r->object==object &&
+        return r->team==unit.team && r->type==unit.type && r->goalRange==reach && r->order==order && r->object==object &&
                (order==Order::Attack || order==Order::Siege || (r->point.x==point.x && r->point.y==point.y));
     });
     if(it!=routes.end()) return *it;
     auto r=std::make_shared<Route>();
+    r->goalRange=reach;
     r->team=unit.team; r->type=unit.type; r->order=order; r->point=point; r->object=object;
     routes.push_back(r);
     return r;
+}
+bool Units::setPlayerWeaponShape(UnitId id,size_t slot,DamageShape shape) {
+    auto u=find(id);
+    if(!u || u->type!=UnitType::Player || slot>=u->loadout.size()) return false;
+    u->loadout[slot].area=shape;
+    return true;
+}
+bool Units::switchWeapon(Team team,size_t slot) {
+    auto hero=player(team);
+    if(!hero || slot>=std::size(balance::playerWeapons)) return false;
+    if(hero->weaponSlot==slot) return true;
+    Unit& u=*find(hero->id);
+    u.weaponSlot=slot;
+    u.enemy={}; // Reacquire on the next combat tick, keeping the explicit order.
+    auto r=u.route;
+    if(r && (r->order==Order::Attack || r->order==Order::Siege) && r->goalRange!=u.currentFlowRange()) {
+        // Other Players may still use the old field. Preserve target, queue and unreachable deadline.
+        u.route=routeFor(u,r->order,r->point,r->object);
+        refreshRoute(*u.route,bodies());
+        u.checkedRevision=0;
+        u.obstacle=0;
+    }
+    return true;
 }
 bool Units::command(const std::set<UnitId>& ids,Order order,Vec2 point,TargetId object) {
     if(std::none_of(ids.begin(),ids.end(),[&](UnitId id){
@@ -277,19 +302,22 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
     visuals.erase(std::remove_if(visuals.begin(),visuals.end(),[](const auto& v){return v.time<=0;}),visuals.end());
     struct Hit { TargetId target; double raw; Vec2 center; Team attacker; };
     std::vector<Hit> hits;
+    auto blast=[&](Team team,const Weapon& w,const AttackArea& area) {
+        const auto before=hits.size();
+        for(const auto& b:scene) if(b.team!=team && area.intersects(b))
+            hits.push_back({b.key,w.damage,b.center,team});
+        if(hits.size()==before) return false;
+        visuals.push_back({area.origin,area.origin,w.area.radius,.32,CombatEffect::Blast,area});
+        return true;
+    };
     auto fire=[&](const CombatBody& source,const CombatBody& victim,const Weapon& w,Vec2 facing) {
         visuals.push_back({source.center,victim.center,0,.12,CombatEffect::Shot});
-        Vec2 origin=w.area.kind==AttackShape::Circle ? victim.center : source.center;
-        AttackArea area{w.area,origin,facing,victim.key};
-        auto collect=[&](const CombatBody& b) {
-            if(b.team!=source.team && area.intersects(b))
-                hits.push_back({b.key,w.damage,b.center,source.team});
-        };
-        if(w.area.kind==AttackShape::Single) collect(victim);
-        else {
-            visuals.push_back({origin,origin,w.area.radius,.32,CombatEffect::Blast,area});
-            for(const auto& b:scene) collect(b);
+        if(w.area.kind==AttackShape::Single) {
+            hits.push_back({victim.key,w.damage,victim.center,source.team});
+            return;
         }
+        Vec2 origin=w.area.kind==AttackShape::Circle ? victim.center : source.center;
+        blast(source.team,w,{w.area,origin,facing,victim.key});
     };
     auto engage=[&](const CombatBody& source,const Weapon& w,TargetId& enemy,double& cooldown,
                     Vec2& facing,const Route* route,BuildingId obstacle) {
@@ -319,20 +347,26 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
     for(const auto& body:scene) {
         if(body.key.building) {
             auto b=buildings.find(body.key.id);
-            if(!isTower(b->type())) continue;
+            const bool trap=b->type()==BuildingType::ElectricTrap;
+            if(!trap && !isTower(b->type())) continue;
             const auto& attack=buildingTemplate(b->type()).weapon;
             b->cooldown=std::max(0.,b->cooldown-dt);
-            engage(body,attack,b->enemy,b->cooldown,b->facing,nullptr,0);
+            if(trap) {
+                // A single pass both detects contact and queues the pulse.
+                if(b->cooldown<=1e-8 && blast(body.team,attack,{attack.area,body.center,{},{}}))
+                    b->cooldown=attack.interval;
+            } else engage(body,attack,b->enemy,b->cooldown,b->facing,nullptr,0);
         } else {
             auto u=find(body.key.id);
             if(u->wander) continue;
-            u->cooldown=std::max(0.,u->cooldown-dt);
+            const size_t slots=u->type==UnitType::Player ? u->cooldowns.size() : 1;
+            for(size_t i=0;i<slots;++i) u->cooldowns[i]=std::max(0.,u->cooldowns[i]-dt);
             auto r=u->route.get();
             if(r && r->order==Order::Move) continue;
             if(r && ((r->order==Order::Attack && !lookup(scene,r->object)) ||
                      (r->order==Order::Siege && r->goals.empty()))) { clearOrder(*u); continue; }
             if(r && r->generation!=u->checkedRevision) u->obstacle=0;
-            engage(body,weapon(u->type),u->enemy,u->cooldown,u->facing,r,u->obstacle);
+            engage(body,u->currentWeapon(),u->enemy,u->cooldowns[u->weaponSlot],u->facing,r,u->obstacle);
             if(u->enemy.id) {
                 u->waitSeconds=-1; u->stallSeconds=0; u->bestRemaining=std::numeric_limits<double>::infinity();
             }

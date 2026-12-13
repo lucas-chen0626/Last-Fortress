@@ -164,6 +164,14 @@ void Game::handle(const ALLEGRO_EVENT& e) {
         case ALLEGRO_KEY_Q: showNames = !showNames; break;
         case ALLEGRO_KEY_W: showOccupancy = !showOccupancy; break;
         case ALLEGRO_KEY_R: if (!dragging && selected) rejected=!units.toggleGate(selected); break;
+        case ALLEGRO_KEY_1: case ALLEGRO_KEY_2: case ALLEGRO_KEY_3:
+        case ALLEGRO_KEY_PAD_1: case ALLEGRO_KEY_PAD_2: case ALLEGRO_KEY_PAD_3: {
+            int key=e.keyboard.keycode;
+            int slot=key-(key>=ALLEGRO_KEY_PAD_1 ? ALLEGRO_KEY_PAD_1 : ALLEGRO_KEY_1);
+            rejected=!units.switchWeapon(team,slot);
+            commandError=rejected ? "No Player on this team" : "";
+            break;
+        }
         case ALLEGRO_KEY_Z:
         case ALLEGRO_KEY_C:
             if(!dragging) {
@@ -481,7 +489,7 @@ void Game::drawTools() const {
     al_draw_text(font.get(),white,panelX,helpY+14,0,
                  "Shift: select / queue move   I: orders   H: range   D: stats   B: attacks");
     al_draw_text(font.get(),white,panelX,helpY+26,0,
-                 "Player gates: Z open / C close   R: toggle selected gate");
+                 "Player: 1/2/3 weapon   Z open / C close   R: toggle selected gate");
     if(rejected && !commandError.empty())
         al_draw_text(font.get(),al_map_rgb(255,216,90),panelX,helpY+38,0,commandError.c_str());
     for (int i=0; i<toolCount; ++i) {
@@ -579,6 +587,7 @@ void Game::drawFlow() const {
 }
 
 void Game::drawUnits() const {
+    auto hero=units.player(team);
     const auto gold=al_map_rgb(255,216,90), cyan=al_map_rgb(120,230,248);
     const double scale=camera.toScreen({1,0}).x-camera.toScreen({0,0}).x;
     for (const auto& u:units.all()) {
@@ -595,10 +604,11 @@ void Game::drawUnits() const {
             al_draw_circle(x,y,r,cyan,1);
             al_draw_circle(x,y,float(stats.separation*scale),al_map_rgb(226,130,212),1);
         }
-        if(selectedUnits.count(u.id)) {
+        bool selectedUnit=selectedUnits.count(u.id)!=0;
+        if(showAttackRange && (selectedUnit || &u==hero))
+            al_draw_circle(x,y,float((stats.radius+u.currentWeapon().range)*scale),al_map_rgb(255,159,94),1);
+        if(selectedUnit) {
             al_draw_circle(x,y,r+2,gold,2);
-            if(showAttackRange)
-                al_draw_circle(x,y,float((stats.radius+weapon(u.type).range)*scale),al_map_rgb(255,159,94),1);
             if(showGoals && u.route) {
                 Vec2 from=p;
                 auto segment=[&](Vec2 world,ALLEGRO_COLOR color) {
@@ -633,10 +643,26 @@ void Game::drawUnitDebug() const {
         if(!focus) focus=&u;
         if(u.type==debugType) { focus=&u; break; }
     }
+    if(auto hero=units.player(team)) {
+        const float x=config::width-284,y=focus ? 169.f : 8.f;
+        fill({x,y},{config::width-8,y+76},al_map_rgb(28,36,44));
+        auto white=al_map_rgb(235,243,249),gold=al_map_rgb(255,216,90);
+        al_draw_textf(font.get(),white,x+10,y+9,0,"Player #%llu   Range %.2f  [H]",
+                      hero->id,hero->currentWeapon().range);
+        for(size_t i=0;i<hero->cooldowns.size();++i) {
+            bool active=i==hero->weaponSlot;
+            float row=y+26+float(i)*15;
+            auto color=active ? gold : white;
+            al_draw_textf(font.get(),color,x+10,row,0,"%c %zu  %s",active?'>':' ',i+1,balance::playerWeapons[i].name);
+            if(hero->cooldowns[i]>1e-8)
+                al_draw_textf(font.get(),color,x+265,row,ALLEGRO_ALIGN_RIGHT,"%.2fs",hero->cooldowns[i]);
+            else al_draw_text(font.get(),color,x+265,row,ALLEGRO_ALIGN_RIGHT,"Ready");
+        }
+    }
     if(!focus) return;
     const Unit& u=*focus;
     const auto& stats=unitStats(u.type);
-    const auto& attack=weapon(u.type);
+    const auto& attack=u.currentWeapon();
     const float left=config::width-284;
     fill({left,8},{config::width-8,161},al_map_rgb(28,36,44));
     auto white=al_map_rgb(235,243,249);
@@ -647,8 +673,15 @@ void Game::drawUnitDebug() const {
     al_draw_textf(f,white,left+10,50,0,"Damage %.0f   Interval %.2fs",attack.damage,attack.interval);
     al_draw_textf(f,white,left+10,65,0,"Speed %.3f   Now %.3f",stats.speed,std::hypot(u.velocity.x,u.velocity.y));
     al_draw_textf(f,white,left+10,80,0,"Collision %.3f  Sep %.3f",stats.radius,stats.separation);
-    al_draw_textf(f,white,left+10,95,0,"Range %.2f   Flow %.2f",attack.range,flowRange(u.type));
-    al_draw_textf(f,white,left+10,110,0,"Cooldown %.2fs   AOE %.2f",u.cooldown,attack.area.radius);
+    al_draw_textf(f,white,left+10,95,0,"Range %.2f   Flow %.2f",attack.range,u.currentFlowRange());
+    const char* shape="Single";
+    switch(attack.area.kind) {
+    case AttackShape::Circle: shape="Circle"; break;
+    case AttackShape::Sector: shape="Sector"; break;
+    case AttackShape::Line: shape="Line"; break;
+    case AttackShape::Single: break;
+    }
+    al_draw_textf(f,white,left+10,110,0,"Cooldown %.2fs   %s",u.cooldown(),shape);
     const char* mode=u.type==UnitType::Player ? "Player" : u.wander ? "Wander" : "Horde";
     al_draw_textf(f,white,left+10,142,0,"%s   Kill reward %d",mode,u.life.reward);
     const char* state=u.wander ? (u.wander->moveLeft>0 ? "Wandering" : "Resting") : u.enemy.id ? "Engaged" : u.waitSeconds>=0 ? "Waiting" : u.route ? "Active" : "Idle";

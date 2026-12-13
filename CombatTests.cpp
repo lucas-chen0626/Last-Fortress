@@ -111,7 +111,54 @@ void towerPatterns() {
         }
     }
 }
+void electricTrap() {
+    World s;
+    const auto& data=buildingTemplate(B::ElectricTrap);
+    const auto& w=data.weapon;
+    assert(w.damage>0 && w.area.kind==AttackShape::Circle && !isTower(B::ElectricTrap));
+    assert(!data.blocksMovement && data.buildPrice==1 && data.reward==0);
+    auto id=s.buildings.place(B::ElectricTrap,{70,70});
+    auto ally=s.units.spawn(U::NormalZombie,{70.5,70.5});
+    assert(id && ally && s.map.isWalkable({70,70}));
+    s.tick(90);
+    auto trap=s.buildings.find(id);
+    assert(trap->cooldown==0 && s.units.effects().empty());
+    s.units.move(ally,{70.5,74}); // Keep the ally from adding a melee hit.
+    const double edge=w.area.radius+unitStats(U::NormalZombie).radius;
+    assert(s.units.spawn(U::NormalZombie,{70.5+edge,70.5},Team::Red,Behavior::Wander));
+    assert(s.units.spawn(U::HeavyZombie,{69,70.5},Team::Red,Behavior::Wander));
+    assert(s.units.spawn(U::NormalZombie,{70.5,70.5-edge-.01},Team::Red,Behavior::Wander));
+    s.tick();
+    const auto& u=s.units.all();
+    assert(u[0].hp()==50 && u[1].hp()==50-w.damage && u[2].hp()==250-(w.damage-3) && u[3].hp()==50);
+    assert(!trap->enemy.id && trap->facing.x==1 && trap->facing.y==0 && trap->cooldown==w.interval);
+    int pulses=0;
+    for(const auto& e:s.units.effects()) {
+        assert(e.kind!=CombatEffect::Shot);
+        if(e.kind==CombatEffect::Blast) {
+            ++pulses;
+            assert(e.area.origin.x==70.5 && e.area.origin.y==70.5 && e.area.shape.radius==w.area.radius);
+        }
+    }
+    assert(pulses==1);
+
+    World repeat;
+    assert(repeat.buildings.place(B::ElectricTrap,{70,70}));
+    auto enemy=repeat.units.spawn(U::NormalZombie,{80,70},Team::Red);
+    assert(enemy && !repeat.units.command({enemy},Order::Siege));
+    auto wall=repeat.buildings.place(B::Wall,{72,70},Team::Red);
+    assert(wall);
+    repeat.tick();
+    auto target=repeat.buildings.find(wall);
+    assert(target->hp()==100-w.damage);
+    repeat.tick(int(std::round(w.interval/dt))-1);
+    assert(target->hp()==100-w.damage);
+    repeat.tick();
+    assert(target->hp()==100-2*w.damage);
+}
 void areaCombat() {
+    auto line=buildingTemplate(B::PiercingTower).weapon.area;
+    assert(line.kind==AttackShape::Line && line.length==9 && line.width==.75);
     World s;
     auto id=s.buildings.place(B::PiercingTower,{70,70});
     auto wall=s.buildings.place(B::Wall,{74,71},Team::Red);
@@ -217,15 +264,15 @@ void piercingAndRewards() {
 }
 void rewards() {
     World s;
-    // Two simultaneous splash hits kill both targets, a third must not pay twice.
-    for(int y=39;y<=41;++y) assert(s.units.spawn(U::Player,{30,double(y)}));
+    // Multiple simultaneous lethal hits must not pay twice.
+    for(int y:{38,40,42}) assert(s.buildings.place(B::CannonTower,{30,y}));
     auto a=s.units.spawn(U::baseunit1,{34,40},Team::Red,Behavior::Wander);
     auto b=s.units.spawn(U::baseunit1,{35,40},Team::Red);
     auto c=s.units.spawn(U::baseunit3,{45,45},Team::Red,Behavior::Wander);
     assert(a && b && c);
     s.units.remove(c);
     s.tick();
-    assert(s.units.all().size()==3);
+    assert(s.units.all().empty());
     assert(s.units.takeKillRewards(Team::Blue)==unitStats(U::baseunit1).reward*(1+balance::wanderRewardMultiplier));
     assert(!s.units.takeKillRewards(Team::Blue) && !s.units.takeKillRewards(Team::Red));
     auto wall=s.buildings.place(B::Size1,{34,40},Team::Red);
@@ -236,21 +283,21 @@ void rewards() {
 }
 void splash() {
     World s;
-    auto hero=s.units.spawn(U::Player,{35,40});
+    auto tower=s.buildings.place(B::CannonTower,{34,39});
     assert(s.units.place(B::Base,{39,39},Team::Red));
     auto base=s.map.buildingAt({39,39});
-    auto rim=s.units.spawn(U::baseunit1,{42.5,40.5},Team::Red);
+    auto rim=s.units.spawn(U::HeavyZombie,{43,40.5},Team::Red);
     auto friendly=s.units.spawn(U::baseunit1,{40.5,42.45});
-    auto outside=s.units.spawn(U::baseunit1,{38.1,40.5},Team::Red);
-    assert(hero && rim && friendly && outside);
+    auto outside=s.units.spawn(U::baseunit1,{40.5,38.1},Team::Red);
+    assert(tower && rim && friendly && outside);
     assert(s.units.moveGroup({friendly},{40,47}));
-    assert(s.units.command({hero},Order::Attack,{}, {true,base}));
+    const auto& gun=buildingTemplate(B::CannonTower).weapon;
     s.tick();
-    assert(s.buildings.find(base)->hp()==450-(combat::player.damage-3));
-    assert(s.units.all()[1].hp()==45-combat::player.damage && s.units.all()[2].hp()==45 && s.units.all()[3].hp()==45);
+    assert(s.buildings.find(base)->hp()==450-(gun.damage-3));
+    assert(s.units.all()[0].hp()==250-(gun.damage-3) && s.units.all()[1].hp()==45 && s.units.all()[2].hp()==45);
     bool ring=false;
     for(const auto& e:s.units.effects()) if(e.kind==CombatEffect::Blast)
-        ring=e.to.x==40.5 && e.to.y==40.5 && e.radius==combat::player.area.radius;
+        ring=e.to.x==40.5 && e.to.y==40.5 && e.radius==gun.area.radius;
     assert(ring);
 }
 void barrier(World& s,bool opening) {
@@ -383,9 +430,9 @@ void breachFromWallContact(U frontType,U rearType) {
     assert(s.units.all()[0].position.x<=frontX+1e-7);
     assert(s.units.all()[0].obstacle==wall);
     s.tick();
-    assert(s.units.all()[0].enemy.id==wall && s.units.all()[0].cooldown>0);
+    assert(s.units.all()[0].enemy.id==wall && s.units.all()[0].cooldown()>0);
     if(frontType==U::baseunit1)
-        assert(s.units.all()[1].enemy.id==wall && s.units.all()[1].cooldown>0);
+        assert(s.units.all()[1].enemy.id==wall && s.units.all()[1].cooldown()>0);
     for(int tick=0;tick<900 && s.buildings.find(base)->hp()==buildingTemplate(B::Base).maxHP;++tick) {
         s.tick();
         for(const auto& u:s.units.all())
@@ -421,7 +468,7 @@ void siegePairAtBaseCorner() {
         s.tick();
         for(size_t i=0;i<before.size();++i) {
             const auto& u=s.units.all()[i];
-            if(u.enemy==TargetId{true,base} && u.cooldown>before[i].cooldown)
+            if(u.enemy==TargetId{true,base} && u.cooldown()>before[i].cooldown())
                 attackers.insert(u.id);
         }
     }
@@ -507,7 +554,7 @@ void stopAndDebugRemove() {
     auto b=s.units.spawn(U::baseunit1,{39,40},Team::Red);
     assert(s.units.moveGroup({a},{30,40}));
     s.tick(); assert(s.units.all()[1].hp()==45);
-    s.units.stop(a); s.tick(); assert(s.units.all()[1].hp()==21);
+    s.units.stop(a); s.tick(); assert(s.units.all()[1].hp()==45-balance::defaultWeapon.damage);
     s.units.remove(b); s.tick();
     for(auto& e:s.units.effects()) assert(e.kind!=CombatEffect::Death);
 }
@@ -580,6 +627,128 @@ void strategy() {
     s.tick(); assert(r->goals.size()==1 && r->goals[0].key.id==s.map.buildingAt({33,44}));
     assert(s.units.all()[0].hp()<45); // Tower is in range across the diagonal.
 }
+void playerWeapons() {
+    World s;
+    auto& units=s.units;
+    assert(!units.switchWeapon(Team::Blue,1));
+    auto hero=units.spawn(U::Player,{70,70});
+    auto base=s.buildings.place(B::Base,{73,69},Team::Red);
+    assert(hero && base && !units.switchWeapon(Team::Blue,3));
+    const auto& p=units.all().front();
+    assert(p.weaponSlot==0 && p.currentWeapon().area.kind==AttackShape::Single);
+    auto b=s.buildings.find(base);
+    double hp=b->hp();
+    for(size_t i=0;i<3;++i) {
+        assert(units.switchWeapon(Team::Blue,i));
+        s.tick();
+        const auto& w=balance::playerWeapons[i].stats;
+        hp-=w.damage-b->life.armor;
+        assert(p.currentFlowRange()==w.range && b->hp()==hp && p.cooldown()==w.interval);
+    }
+    for(size_t i=0;i<3;++i) {
+        double expected=balance::playerWeapons[i].stats.interval-(2-i)*dt;
+        assert(std::abs(p.cooldowns[i]-expected)<1e-8);
+        assert(units.switchWeapon(Team::Blue,i) && units.switchWeapon(Team::Blue,i));
+        assert(std::abs(p.cooldown()-expected)<1e-8);
+    }
+    s.tick(10);
+    assert(b->hp()==hp && p.cooldowns[0]<1e-8 && p.cooldowns[1]>0);
+    assert(units.switchWeapon(Team::Blue,0));
+    s.tick();
+    assert(b->hp()==hp-(p.currentWeapon().damage-b->life.armor));
+    assert(units.moveGroup({hero},{65,70}));
+    auto route=p.route;
+    assert(units.appendMove({hero},{67,70},Order::Advance));
+    assert(units.switchWeapon(Team::Blue,1) && p.route==route && p.queuedOrders.size()==1);
+    hp=b->hp();
+    s.tick(105);
+    assert(p.position.x<67 && b->hp()==hp && p.cooldowns[1]==0 && p.cooldowns[2]==0);
+}
+void playerShapes() {
+    for(int scenario=0;scenario<4;++scenario) {
+        bool piercing=scenario==3;
+        size_t slot=piercing ? 1 : scenario;
+        World s;
+        auto hero=s.units.spawn(U::Player,{70,70});
+        auto target=s.units.spawn(U::HeavyZombie,{72.5,70},Team::Red,Behavior::Wander);
+        auto rear=s.units.spawn(U::HeavyZombie,{80,70},Team::Red,Behavior::Wander);
+        auto side=s.units.spawn(U::NormalZombie,{72.5,71.4},Team::Red,Behavior::Wander);
+        assert(hero && target && rear && side);
+        assert(!s.units.setPlayerWeaponShape(target,1,balance::sniperPiercing));
+        assert(!s.units.setPlayerWeaponShape(hero,3,{}));
+        if(piercing) assert(s.units.setPlayerWeaponShape(hero,1,balance::sniperPiercing));
+        assert(s.units.switchWeapon(Team::Blue,slot));
+        assert(s.units.command({hero},Order::Attack,{}, {false,target}));
+        s.tick();
+        const auto& u=s.units.all();
+        assert(u.size()==4);
+        double damage=u[0].currentWeapon().damage;
+        assert(u[1].hp()==250-(damage-3));
+        assert(u[2].hp()==250-(piercing ? damage-3 : 0));
+        assert(u[3].hp()==50-(slot==2 ? damage : 0));
+        if(slot==1) {
+            assert(u[0].currentWeapon().area.kind==(piercing ? AttackShape::Line : AttackShape::Single));
+            double remaining=u[0].cooldown();
+            assert(remaining==1.60 && s.units.setPlayerWeaponShape(hero,1,{}));
+            assert(u[0].cooldown()==remaining && u[0].currentWeapon().area.kind==AttackShape::Single);
+        }
+    }
+    for(double distance:{3.49,3.51}) {
+        World s;
+        auto hero=s.units.spawn(U::Player,{70,70});
+        auto target=s.units.spawn(U::NormalZombie,{70+.75+distance,70},Team::Red,Behavior::Wander);
+        assert(hero && target && s.units.switchWeapon(Team::Blue,2));
+        assert(s.units.command({hero},Order::Attack,{}, {false,target}));
+        s.tick();
+        assert(s.units.all()[1].hp()==(distance<3.5 ? 8 : 50));
+    }
+}
+void switchOnRoute(Order order) {
+    World s;
+    auto hero=s.units.spawn(U::Player,{70,70});
+    auto other=s.units.spawn(U::Player,{70,72});
+    auto base=s.buildings.place(B::Base,{79,69},Team::Red);
+    TargetId object=order==Order::Attack ? TargetId{true,base} : TargetId{};
+    assert(hero && other && base && s.units.command({hero,other},order,{85,70},object));
+    assert(s.units.appendMove({hero},{85,75}));
+    const auto& p=s.units.all()[0];
+    auto original=p.route;
+    assert(original==s.units.all()[1].route);
+    s.tick();
+    assert(p.position.x>70 && !p.enemy.id);
+    auto x=p.position.x;
+    assert(s.units.switchWeapon(Team::Blue,1));
+    assert((p.route==original)==(order==Order::Advance));
+    assert(s.units.all()[1].route==original && s.units.all()[1].weaponSlot==0);
+    s.tick();
+    assert(p.position.x==x && p.enemy.id==base && p.cooldown()>0 && p.queuedOrders.size()==1);
+    assert(s.units.switchWeapon(Team::Blue,2));
+    s.tick();
+    assert(p.position.x>x && !p.enemy.id && p.route->order==order && p.queuedOrders.size()==1);
+    assert(p.route->object==object && p.target->x==(order==Order::Attack?80.5:85));
+    if(order!=Order::Advance) assert(p.route->goalRange==p.currentWeapon().range);
+    for(int i=0;i<210 && !p.enemy.id;++i) s.tick();
+    assert(p.enemy.id==base && p.cooldown()>0 && p.queuedOrders.size()==1);
+}
+void switchWhileBlocked() {
+    World s;
+    auto hero=s.units.spawn(U::Player,{70,70});
+    auto base=s.buildings.place(B::Base,{79,69},Team::Red);
+    for(int y=0;y<s.map.height();++y) s.map.setTerrain({71,y},Terrain::Blocked);
+    assert(hero && base && s.units.command({hero},Order::Attack,{}, {true,base}));
+    assert(s.units.appendMove({hero},{65,70}));
+    auto& p=s.units.all().front();
+    s.tick(30);
+    double waited=p.waitSeconds;
+    assert(waited>.49 && p.queuedOrders.size()==1);
+    assert(s.units.switchWeapon(Team::Blue,2));
+    s.tick();
+    assert(p.waitSeconds>waited && p.queuedOrders.size()==1);
+    assert(s.units.switchWeapon(Team::Blue,1));
+    s.tick();
+    assert(p.waitSeconds<0 && p.enemy.id==base && p.cooldown()>0);
+    assert(p.queuedOrders.size()==1 && p.position.x==70);
+}
 void pursuit() {
     World s;
     auto a=s.units.spawn(U::Player,{31,40});
@@ -595,7 +764,8 @@ void pursuit() {
 }
 }
 void testCombat() {
-    shapeBoundaries(); directionalReach(); towerPatterns(); areaCombat(); productionTemplates();
+    playerWeapons(); playerShapes(); switchWhileBlocked(); for(auto o:{Order::Advance,Order::Attack,Order::Siege}) switchOnRoute(o);
+    shapeBoundaries(); directionalReach(); towerPatterns(); electricTrap(); areaCombat(); productionTemplates();
     for(auto order:{Order::Move,Order::Advance,Order::Attack,Order::Siege}) resumeAfterCrowd(order);
     for(auto front:{U::baseunit1,U::baseunit2,U::baseunit3})
         for(auto rear:{U::baseunit1,U::baseunit2,U::baseunit3})

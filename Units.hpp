@@ -29,6 +29,7 @@ struct Route {
     Order order;
     Vec2 point;
     TargetId object;
+    double goalRange=0; // Only Attack and Siege generate endpoints using attack reach.
     FlowField field;
     std::optional<std::uint64_t> revision;
     std::vector<CombatBody> goals;
@@ -64,7 +65,16 @@ struct Unit {
     Vitality life;
     std::shared_ptr<Route> route;
     TargetId enemy;
-    double cooldown=0;
+    std::vector<Weapon> loadout; // Only Players copy the templates at spawn.
+    size_t weaponSlot=0;
+    std::array<double,std::size(balance::playerWeapons)> cooldowns{}; // NPCs only use slot 0.
+    const Weapon& currentWeapon() const {
+        return type==UnitType::Player ? loadout[weaponSlot] : weapon(type);
+    }
+    double currentFlowRange() const {
+        return type==UnitType::Player ? currentWeapon().range : flowRange(type);
+    }
+    double cooldown() const { return cooldowns[weaponSlot]; }
     BuildingId obstacle=0;
     double hp() const { return life.current; }
 };
@@ -98,6 +108,9 @@ public:
     bool toggleGate(BuildingId id);
     enum class GateResult { Done, NoPlayer, Blocked };
     GateResult setPlayerGates(Team team,bool open);
+    const Unit* player(Team team) const;
+    bool setPlayerWeaponShape(UnitId id,size_t slot,DamageShape shape);
+    bool switchWeapon(Team team,size_t slot);
     bool paint(Cell cell, Terrain value);
 private:
     struct Shift { std::size_t index; Vec2 point; };

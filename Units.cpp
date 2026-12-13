@@ -83,13 +83,15 @@ UnitId Units::spawn(UnitType t,Vec2 p,Team team,Behavior behavior) {
     for (const auto& u:units)
         if (!u.removed && length(sub(p,u.position))<r+unitStats(u.type).radius) return 0;
     Unit u{};
+    if(t==UnitType::Player)
+        for(const auto& entry:balance::playerWeapons) u.loadout.push_back(entry.stats);
     u.id=nextId; u.type=t; u.position=p; u.team=team;
     const auto& stats=unitStats(t);
     if(behavior==Behavior::Wander)
         u.wander=WanderState{p,std::minstd_rand(static_cast<unsigned>(u.id))};
     u.life={double(stats.maxHP),stats.armor,false,
             stats.reward*(u.wander ? balance::wanderRewardMultiplier : 1)};
-    units.push_back(u);
+    units.push_back(std::move(u));
     return nextId++;
 }
 Unit* Units::find(UnitId id) {
@@ -346,16 +348,20 @@ bool Units::place(BuildingType t,Cell a,Team team) {
     apply(*plan);
     return true;
 }
-Units::GateResult Units::setPlayerGates(Team team,bool open) {
+const Unit* Units::player(Team team) const {
     // Sandbox may have several Players. Spawn order survives cleanup.
-    auto player=std::find_if(units.begin(),units.end(),[&](const Unit& u) {
+    auto it=std::find_if(units.begin(),units.end(),[&](const Unit& u) {
         return !u.removed && u.team==team && u.type==UnitType::Player;
     });
-    if(player==units.end()) return GateResult::NoPlayer;
+    return it==units.end() ? nullptr : &*it;
+}
+Units::GateResult Units::setPlayerGates(Team team,bool open) {
+    auto hero=player(team);
+    if(!hero) return GateResult::NoPlayer;
 
     // Snapshot the sector before any gate pulse or safe displacement moves the Player.
     const AttackArea sector{DamageShape::sector(config::gateReach,config::gateAngleDegrees),
-                            player->position,player->facing,{}};
+                            hero->position,hero->facing,{}};
     auto result=GateResult::Done;
     buildings.forEachAlive([&](const Building& gate) {
         if(gate.type()!=BuildingType::Gate || gate.team!=team || gate.blocksMovement()!=open) return;

@@ -49,6 +49,8 @@ private:
         if(vk==VK_PROCESSKEY) vk=MapVirtualKeyW(k.MakeCode,MAPVK_VSC_TO_VK);
         if(vk==VK_SHIFT) vk=MapVirtualKeyW(k.MakeCode,MAPVK_VSC_TO_VK_EX);
         if(vk>='A' && vk<='Z') return ALLEGRO_KEY_A+static_cast<int>(vk-'A');
+        if(vk>='1' && vk<='3') return ALLEGRO_KEY_1+int(vk-'1');
+        if(vk>=VK_NUMPAD1 && vk<=VK_NUMPAD3) return ALLEGRO_KEY_1+int(vk-VK_NUMPAD1);
         switch(vk) {
         case VK_LSHIFT: return ALLEGRO_KEY_LSHIFT;
         case VK_RSHIFT: return ALLEGRO_KEY_RSHIFT;
