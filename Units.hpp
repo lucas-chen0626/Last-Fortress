@@ -24,7 +24,7 @@ struct CombatBody {
     double distanceTo(Vec2 point) const;
 };
 struct Route {
-    UnitType type;
+    double radius; // Shared by all templates with the same navigation requirements.
     Team team;
     Order order;
     Vec2 point;
@@ -89,7 +89,7 @@ public:
     void move(UnitId id, Vec2 point);
     bool appendMove(const std::set<UnitId>& ids,Vec2 destination,Order order=Order::Move);
     bool moveGroup(const std::set<UnitId>& ids,Vec2 destination);
-    const NavigationGrid& navigation(UnitType type=UnitType::baseunit2) const { return grids[layer(type)]; }
+    const NavigationGrid& navigation(UnitType type=UnitType::baseunit2) const { return grids[layer(unitStats(type).radius)]; }
     const FlowField& activeFlow(UnitType type=UnitType::baseunit2,Team team=Team::Blue) const;
     const NavigationGrid& navigation(const Route& r) const;
     const Route* observedRoute(UnitType type,Team team) const;
@@ -124,8 +124,7 @@ private:
     std::vector<Unit> units;
     NavigationGrid makeGrid(double radius);
     std::array<NavigationGrid,3> grids{makeGrid(balance::small),makeGrid(balance::medium),makeGrid(balance::large)};
-    static size_t layer(UnitType t) {
-        const double radius=unitStats(t).radius;
+    static size_t layer(double radius) {
         return radius==balance::small ? 0 : radius==balance::medium ? 1 : 2;
     }
     std::map<std::pair<Team,size_t>,NavigationGrid> attackGrids;

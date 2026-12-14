@@ -37,7 +37,7 @@ double separation(const CombatBody& a,const CombatBody& b) {
 // by creating/removing a terminal. Include off-lattice connectors at both ends.
 bool mayChangeDistances(const Route& route,const NavigationGrid& grid,const Map& map) {
     if(!route.revision || route.field.distance.empty()) return true;
-    const double radius=unitStats(route.type).radius;
+    const double radius=route.radius;
     const double pad=radius+3*config::navSpacing;
     for(int y=0;y<map.height();++y) for(int x=0;x<map.width();++x) {
         if(map.cellWalkRevision(x,y)<=*route.revision) continue;
@@ -117,8 +117,8 @@ void Units::cancelOrders(Unit& u) {
     u.queuedOrders.clear();
 }
 const Route* Units::observedRoute(UnitType type,Team team) const {
-    for(auto it=routes.rbegin();it!=routes.rend();++it)
-        if((*it)->type==type && (*it)->team==team && it->use_count()>1) return it->get();
+    for(auto it=units.rbegin();it!=units.rend();++it)
+        if(it->type==type && it->team==team && it->route) return it->route.get();
     return nullptr;
 }
 const FlowField& Units::activeFlow(UnitType type,Team team) const {
@@ -127,18 +127,18 @@ const FlowField& Units::activeFlow(UnitType type,Team team) const {
     return r ? r->field : empty;
 }
 const NavigationGrid& Units::navigation(const Route& r) const {
-    return r.order==Order::Move ? navigation(r.type) : attackGrids.at({r.team,layer(r.type)});
+    return r.order==Order::Move ? grids[layer(r.radius)] : attackGrids.at({r.team,layer(r.radius)});
 }
 NavigationGrid& Units::graph(const Route& r) {
-    if(r.order==Order::Move) return grids[layer(r.type)];
-    auto key=std::make_pair(r.team,layer(r.type));
+    if(r.order==Order::Move) return grids[layer(r.radius)];
+    auto key=std::make_pair(r.team,layer(r.radius));
     auto it=attackGrids.find(key);
     if(it!=attackGrids.end()) return it->second;
-    return attackGrids.try_emplace(key,map.width(),map.height(),unitStats(r.type).radius,
+    return attackGrids.try_emplace(key,map.width(),map.height(),r.radius,
         [this,team=r.team](Vec2 a,Vec2 b,double radius){return sweepPath(a,b,radius,&team);}).first->second;
 }
 void Units::refreshRoute(Route& r,const std::vector<CombatBody>& scene) {
-    auto& physical=grids[layer(r.type)];
+    auto& physical=grids[layer(r.radius)];
     auto& grid=graph(r);
     bool dirty=false;
     if(r.revision!=map.walkRevision()) {
@@ -162,7 +162,7 @@ void Units::refreshRoute(Route& r,const std::vector<CombatBody>& scene) {
     r.goals=std::move(goals); r.sampledAt=now; ++r.generation;
     if(r.order==Order::Move) { r.field.build(physical,r.point); return; }
     std::vector<FlowSeed> seeds;
-    const double radius=unitStats(r.type).radius,reach=radius+r.goalRange;
+    const double radius=r.radius,reach=radius+r.goalRange;
     auto collect=[&](Vec2 center,double extent,auto visit) {
         double step=config::navSpacing;
         int x0=std::max(0,int(std::floor((center.x-extent)/step)));
@@ -215,15 +215,17 @@ void Units::refreshRoute(Route& r,const std::vector<CombatBody>& scene) {
     r.field.build(grid,seeds,physical,combat::wallMultiplier);
 }
 std::shared_ptr<Route> Units::routeFor(const Unit& unit,Order order,Vec2 point,TargetId object) {
-    double reach=(order==Order::Attack || order==Order::Siege) ? unit.currentFlowRange() : 0;
+    // Costs are shared by team and order. Speed affects steering only.
+    const double radius=unitStats(unit.type).radius;
+    const double reach=(order==Order::Attack || order==Order::Siege) ? unit.currentFlowRange() : 0;
     auto it=std::find_if(routes.begin(),routes.end(),[&](const auto& r){
-        return r->team==unit.team && r->type==unit.type && r->goalRange==reach && r->order==order && r->object==object &&
+        return r->team==unit.team && r->radius==radius && r->goalRange==reach && r->order==order && r->object==object &&
                (order==Order::Attack || order==Order::Siege || (r->point.x==point.x && r->point.y==point.y));
     });
     if(it!=routes.end()) return *it;
     auto r=std::make_shared<Route>();
     r->goalRange=reach;
-    r->team=unit.team; r->type=unit.type; r->order=order; r->point=point; r->object=object;
+    r->team=unit.team; r->radius=radius; r->order=order; r->point=point; r->object=object;
     routes.push_back(r);
     return r;
 }

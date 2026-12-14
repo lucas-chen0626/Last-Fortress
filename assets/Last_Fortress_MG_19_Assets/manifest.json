@@ -1,0 +1,189 @@
+{
+  "asset": "Last Fortress / Machine gun tower",
+  "png_count": 19,
+  "image_size_px": [
+    256,
+    256
+  ],
+  "format": "RGBA PNG",
+  "footprint_tiles": [
+    2,
+    2
+  ],
+  "ground_anchor_px": [
+    128,
+    209
+  ],
+  "direction_order": [
+    "N",
+    "NE",
+    "E",
+    "SE",
+    "S",
+    "SW",
+    "W",
+    "NW"
+  ],
+  "direction_angles_deg_clockwise_from_n": [
+    0,
+    45,
+    90,
+    135,
+    180,
+    225,
+    270,
+    315
+  ],
+  "states": {
+    "healthy": {
+      "N": {
+        "file": "mg_turret_idle_n.png",
+        "muzzle_px": [
+          128,
+          14
+        ]
+      },
+      "NE": {
+        "file": "mg_turret_idle_ne.png",
+        "muzzle_px": [
+          182,
+          42
+        ]
+      },
+      "E": {
+        "file": "mg_turret_idle_e.png",
+        "muzzle_px": [
+          209,
+          68
+        ]
+      },
+      "SE": {
+        "file": "mg_turret_idle_se.png",
+        "muzzle_px": [
+          182,
+          105
+        ]
+      },
+      "S": {
+        "file": "mg_turret_idle_s.png",
+        "muzzle_px": [
+          128,
+          118
+        ]
+      },
+      "SW": {
+        "file": "mg_turret_idle_sw.png",
+        "muzzle_px": [
+          69,
+          100
+        ]
+      },
+      "W": {
+        "file": "mg_turret_idle_w.png",
+        "muzzle_px": [
+          46,
+          70
+        ]
+      },
+      "NW": {
+        "file": "mg_turret_idle_nw.png",
+        "muzzle_px": [
+          72,
+          46
+        ]
+      }
+    },
+    "damaged": {
+      "N": {
+        "file": "mg_turret_damaged_n.png",
+        "muzzle_px": [
+          128,
+          13
+        ]
+      },
+      "NE": {
+        "file": "mg_turret_damaged_ne.png",
+        "muzzle_px": [
+          188,
+          40
+        ]
+      },
+      "E": {
+        "file": "mg_turret_damaged_e.png",
+        "muzzle_px": [
+          207,
+          74
+        ]
+      },
+      "SE": {
+        "file": "mg_turret_damaged_se.png",
+        "muzzle_px": [
+          176,
+          111
+        ]
+      },
+      "S": {
+        "file": "mg_turret_damaged_s.png",
+        "muzzle_px": [
+          128,
+          116
+        ]
+      },
+      "SW": {
+        "file": "mg_turret_damaged_sw.png",
+        "muzzle_px": [
+          67,
+          103
+        ]
+      },
+      "W": {
+        "file": "mg_turret_damaged_w.png",
+        "muzzle_px": [
+          46,
+          73
+        ]
+      },
+      "NW": {
+        "file": "mg_turret_damaged_nw.png",
+        "muzzle_px": [
+          68,
+          43
+        ]
+      }
+    },
+    "destroyed": {
+      "file": "mg_turret_destroyed.png"
+    }
+  },
+  "effects": {
+    "fire": {
+      "file": "mg_muzzle_flash.png",
+      "pivot_px": [
+        128,
+        128
+      ],
+      "facing": "E",
+      "note": "Rotate to screen-space aim direction; overlay at muzzle."
+    },
+    "hit": {
+      "file": "hit_spark.png",
+      "pivot_px": [
+        128,
+        128
+      ],
+      "note": "Overlay at impact location."
+    }
+  },
+  "display_priority": [
+    "destroyed",
+    "fire",
+    "hit",
+    "idle"
+  ],
+  "notes": [
+    "Select healthy/damaged sprite independently of transient effect. No separate light control.",
+    "All frames use full canvas; anchors are approximate, verify in Allegro.",
+    "Visible lower tower pixels at y>=136 are identical across 16 live sprites. Damaged heads differ slightly in silhouette; south-facing hole is less visible.",
+    "No additional smoke or explosion animation. Collision/lifetime determined by game."
+  ]
+}

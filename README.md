@@ -106,6 +106,7 @@ Boss 的流場終點為 1.10 格、實際射程為 1.25 格。其餘近戰的流
 | baseunit3 | 400 | 4 | 1.375／1 | 1.875 | 9 | 34／1 | 0.80／0.65 | 0 | 3／9 |
 
 - 單位列依序為名稱、碰撞半徑、分離半徑、移速、推擠權重、HP、護甲、基礎獎勵、武器、流場射程。碰撞半徑使用 `small`、`medium`、`large`，共用同半徑的通行圖。分離半徑獨立設定。
+- 流場依陣營、碰撞半徑、指令與目的地或目標共用。指定攻擊與 F 還會比對流場射程。現有尋路成本規則相同，Normal 與 Fast 可共用一張 F 流場，Heavy 與 Boss 各一張。移速、攻擊冷卻、佇列和不可達計時仍由每隻單位獨立處理。
 - 武器欄依序為傷害、索敵射程、間隔、傷害形狀（省略即 Single）。實際每次傷害為正傷害扣護甲，最低 1 點。近戰射程由 `meleeFlowRange` 或 `bossFlowRange` 加 `meleeRangeTolerance` 得到。Player 兩種射程都讀取當前武器的 `range`。
 - 遊蕩版的獎勵乘 `balance::wanderRewardMultiplier`（3），移速乘 `config::wanderSpeedScale`（0.5），不使用武器。Player 不提供遊蕩模式。
 - [Config.hpp](Config.hpp) 的 `maxQueuedOrders` 控制待執行上限，`flowGraceSeconds` 控制不可達緩衝，`pushPasses`、`pushSpeed` 和 `maxPushStep` 控制共用推擠。

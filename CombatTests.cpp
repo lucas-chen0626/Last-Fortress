@@ -337,6 +337,44 @@ void blocked() {
     s.tick(40); s.map.setTerrain({40,40},Terrain::Walkable); s.tick(300);
     assert(s.units.all()[0].position.x>43.9);
 }
+void sharedNavigation() {
+    World s;
+    auto normal=s.units.spawn(U::NormalZombie,{70,70});
+    auto fast=s.units.spawn(U::FastZombie,{70,73});
+    auto heavy=s.units.spawn(U::HeavyZombie,{70,76});
+    auto boss=s.units.spawn(U::BossZombie,{70,80});
+    auto hero=s.units.spawn(U::Player,{70,84});
+    auto red=s.units.spawn(U::FastZombie,{60,70},Team::Red);
+    auto base=s.buildings.place(B::Base,{85,70},Team::Red);
+    auto wall=s.buildings.place(B::Wall,{85,76},Team::Red);
+    assert(normal && fast && heavy && boss && hero && red && base && wall);
+    const auto& u=s.units.all();
+    assert(s.units.command({normal,fast,heavy,boss},Order::Siege));
+    auto shared=u[0].route;
+    assert(shared && shared==u[1].route && shared!=u[2].route && shared!=u[3].route && u[2].route!=u[3].route);
+    for(auto type:{U::NormalZombie,U::FastZombie})
+        assert(s.units.observedRoute(type,Team::Blue)==shared.get());
+    assert(s.units.command({hero},Order::Siege) && u[4].route!=shared); // Same size, different reach.
+    auto generation=shared->generation;
+    assert(s.units.paint({78,71},Terrain::Blocked));
+    s.tick();
+    assert(shared->generation==generation+1 && u[1].route==shared);
+    assert(u[0].checkedRevision==shared->generation && u[1].checkedRevision==shared->generation);
+    assert(std::hypot(u[0].velocity.x,u[0].velocity.y)<std::hypot(u[1].velocity.x,u[1].velocity.y));
+    assert(s.units.command({fast},Order::Attack,{}, {true,base}) && u[0].route==shared);
+    assert(s.units.command({normal},Order::Attack,{}, {true,base}) && u[0].route==u[1].route);
+    assert(s.units.command({fast},Order::Attack,{}, {true,wall}) && u[0].route!=u[1].route);
+    Vec2 goal{80,72};
+    assert(s.units.command({normal,fast},Order::Advance,goal) && u[0].route==u[1].route);
+    assert(s.units.moveGroup({fast},goal) && u[0].route!=u[1].route);
+    assert(s.units.moveGroup({normal},{81,72}) && u[0].route!=u[1].route);
+    assert(s.units.moveGroup({normal,red},goal) && u[0].route==u[1].route && u[0].route!=u[5].route);
+    assert(s.units.appendMove({fast},{80,75}));
+    s.units.remove(normal);
+    assert(!s.units.observedRoute(U::NormalZombie,Team::Blue));
+    assert(s.units.observedRoute(U::FastZombie,Team::Blue)==u[1].route.get());
+    assert(u[1].route && u[1].queuedOrders.size()==1);
+}
 void sixFields() {
     World s;
     std::set<UnitId> blue,red;
@@ -771,5 +809,5 @@ void testCombat() {
         for(auto rear:{U::baseunit1,U::baseunit2,U::baseunit3})
             breachFromWallContact(front,rear);
     mixedOrders(); moveAfterAttack(); passBesideWall(); siegePairAtBaseCorner(); queueBehindFighter(); pushedWhileUnreachable();
-    mutual(); piercingAndRewards(); rewards(); splash(); weightedOracle(); isolatedEdit(); enclosedBase(); stopAndDebugRemove(); breach(true); breach(false); blocked(); sixFields(); strategy(); pursuit();
+    mutual(); piercingAndRewards(); rewards(); splash(); weightedOracle(); isolatedEdit(); enclosedBase(); stopAndDebugRemove(); breach(true); breach(false); blocked(); sharedNavigation(); sixFields(); strategy(); pursuit();
 }
