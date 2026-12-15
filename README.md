@@ -2,6 +2,8 @@
 
 C++ / Allegro RTS survival game — Final Project
 
+[Double Radix Heap 逐段解說與流場效能驗證](bench/DoubleRadixHeap.md)
+
 ## 戰鬥 Sandbox（Phase 2.3.1）
 
 地圖為 **96×96** 格，沿用原測試障礙，擴充區為空地。沒有生成分區。導航間距 0.5 格，每張網格 193×193，共 37,249 節點。地圖尺寸在 [Config.hpp](Config.hpp) 的 `columns` 和 `rows`。舊階段的地圖尺寸與效能紀錄保留當時設定。

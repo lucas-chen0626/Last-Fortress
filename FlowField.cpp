@@ -1,9 +1,9 @@
 ﻿#include "FlowField.hpp"
+#include "DoubleRadixHeap.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <limits>
-#include <queue>
 #include <utility>
 
 namespace {
@@ -127,15 +127,14 @@ void FlowField::build(const NavigationGrid& grid,const std::vector<FlowSeed>& se
     endpoints.resize(distance.size());
     root=seeds.empty() ? -1 : seeds.front().node;
     goal=seeds.empty() ? std::optional<Vec2>{} : seeds.front().endpoint;
-    using Entry=std::pair<double,int>;
-    std::priority_queue<Entry,std::vector<Entry>,std::greater<Entry>> queue;
+    DoubleRadixHeap queue;
     for(const auto& seed:seeds) if(seed.cost<distance[seed.node]) {
         distance[seed.node]=seed.cost;
         endpoints[seed.node]=seed.endpoint;
-        queue.emplace(seed.cost,seed.node);
+        queue.push(seed.cost,seed.node);
     }
     while(!queue.empty()) {
-        auto [length,i]=queue.top(); queue.pop();
+        auto [length,i]=queue.popMin();
         if(length!=distance[i] || (stopAtPhysical && physical.walkable[i])) continue;
         for(int d=0;d<8;++d) if(grid.edges[i] & (1<<d)) {
             int j=grid.neighbor(i,d);
@@ -143,7 +142,7 @@ void FlowField::build(const NavigationGrid& grid,const std::vector<FlowSeed>& se
             if(candidate<distance[j]) {
                 distance[j]=candidate;
                 next[j]=i;
-                queue.emplace(candidate,j);
+                queue.push(candidate,j);
             }
         }
     }

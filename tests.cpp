@@ -120,9 +120,11 @@ void testManager() {
 }
 
 void testUnits();
+void testRadixHeap();
 void testFlow();
 void testCombat();
 int main() {
+    testRadixHeap();
     testCombat();
     testFlow();
     testUnits();

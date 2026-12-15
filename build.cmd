@@ -32,7 +32,7 @@ if not defined vsdir (
 call "%vsdir%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 >nul || exit /b 1
 pushd build
 set "flags=/nologo /std:c++17 /EHsc /utf-8 /W4 /MD %optimization%"
-cl %flags% ..\Combat.cpp ..\FlowField.cpp ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\CombatTests.cpp ..\FlowTests.cpp ..\UnitTests.cpp ..\tests.cpp /Fe:%logic% || exit /b 1
+cl %flags% ..\Combat.cpp ..\FlowField.cpp ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\CombatTests.cpp ..\FlowTests.cpp ..\RadixHeapTests.cpp ..\UnitTests.cpp ..\tests.cpp /Fe:%logic% || exit /b 1
 %logic% || exit /b 1
 if /i "%~1"=="asan" (
     popd
