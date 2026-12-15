@@ -98,8 +98,15 @@ void fill(Vec2 a, Vec2 b, ALLEGRO_COLOR color) {
 }
 
 Game::Game() : camera({config::width,config::height},{double(map.width()),double(map.height())}) {
+    al_set_new_display_flags(ALLEGRO_FULLSCREEN_WINDOW);
     display.reset(al_create_display(config::width,config::height));
+    if(!display) {
+        al_set_new_display_flags(ALLEGRO_WINDOWED);
+        display.reset(al_create_display(config::width,config::height));
+    }
     if (!display) throw std::runtime_error("Cannot create Allegro display");
+    syncViewport();
+    mg.load();
     font.reset(al_create_builtin_font());
     if (!font) throw std::runtime_error("Cannot create toolbar font");
     sampleStart = al_get_time();
@@ -135,6 +142,32 @@ void Game::run() {
     al_stop_timer(timer.get());
 }
 
+void Game::syncViewport() {
+    camera.resize({double(al_get_display_width(display.get())),double(al_get_display_height(display.get()))});
+    // A drag or brush started in the old coordinate system cannot continue safely.
+    selectionStart.reset();
+    dragging=false;
+    brush.reset();
+    lastCell.reset();
+    ALLEGRO_MOUSE_STATE state{};
+    al_get_mouse_state(&state);
+    mouse={double(state.x),double(state.y)};
+    inside=state.display==display.get() && mouse.x>=0 && mouse.y>=0 &&
+           mouse.x<camera.viewportSize().x && mouse.y<camera.viewportSize().y;
+}
+
+void Game::toggleFullscreen() {
+    auto d=display.get();
+    bool fullscreen=(al_get_display_flags(d)&ALLEGRO_FULLSCREEN_WINDOW)!=0;
+    if(!al_set_display_flag(d,ALLEGRO_FULLSCREEN_WINDOW,!fullscreen)) {
+        std::cerr<<"Could not switch display mode\n";
+        return;
+    }
+    if(fullscreen && (al_get_display_width(d)!=config::width || al_get_display_height(d)!=config::height))
+        al_resize_display(d,config::width,config::height);
+    syncViewport();
+}
+
 void Game::releaseInput() {
     attackClick=false;
     dragging = false;
@@ -147,6 +180,10 @@ void Game::releaseInput() {
 
 void Game::handle(const ALLEGRO_EVENT& e) {
     switch (e.type) {
+    case ALLEGRO_EVENT_DISPLAY_RESIZE:
+        al_acknowledge_resize(display.get());
+        syncViewport();
+        return;
     case ALLEGRO_EVENT_DISPLAY_CLOSE: running = false; return;
     case ALLEGRO_EVENT_DISPLAY_SWITCH_OUT: focused = false; releaseInput(); return;
     case ALLEGRO_EVENT_DISPLAY_SWITCH_IN: focused = true; return;
@@ -160,7 +197,9 @@ void Game::handle(const ALLEGRO_EVENT& e) {
         if(keys.at(e.keyboard.keycode)) break;
         keys.at(e.keyboard.keycode) = true;
         switch (e.keyboard.keycode) {
+        case ALLEGRO_KEY_F11: toggleFullscreen(); break;
         case ALLEGRO_KEY_ESCAPE: running = false; break;
+        case ALLEGRO_KEY_M: showSprites=!showSprites; break;
         case ALLEGRO_KEY_Q: showNames = !showNames; break;
         case ALLEGRO_KEY_W: showOccupancy = !showOccupancy; break;
         case ALLEGRO_KEY_R: if (!dragging && selected) rejected=!units.toggleGate(selected); break;
@@ -227,7 +266,7 @@ void Game::handle(const ALLEGRO_EVENT& e) {
     case ALLEGRO_EVENT_MOUSE_BUTTON_DOWN:
     case ALLEGRO_EVENT_MOUSE_BUTTON_UP:
         mouse = {double(e.mouse.x),double(e.mouse.y)};
-        inside = mouse.x >= 0 && mouse.y >= 0 && mouse.x < config::width && mouse.y < config::height;
+        inside = mouse.x >= 0 && mouse.y >= 0 && mouse.x < camera.viewportSize().x && mouse.y < camera.viewportSize().y;
         if (!inside) { selectionStart.reset(); dragging = false; brush.reset(); lastCell.reset(); break; }
         if (e.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN && e.mouse.button == panButton) {
             selectionStart.reset();
@@ -322,13 +361,14 @@ void Game::tick() {
     for(const auto& u:units.all()) if(u.removed) selectedUnits.erase(u.id);
     units.cleanup();
     buildings.cleanup();
+    mg.update(units,buildings,map,1.0/config::hz);
     if (selected && !buildings.find(selected)) selected = 0;
     if (!focused || dragging || selectionStart) return;
     Vec2 dir{double(keys[ALLEGRO_KEY_RIGHT]-keys[ALLEGRO_KEY_LEFT]),
              double(keys[ALLEGRO_KEY_DOWN]-keys[ALLEGRO_KEY_UP])};
     if (inside && toolAt(mouse)<0) {
-        dir.x += (mouse.x >= config::width-config::edgePixels) - (mouse.x < config::edgePixels);
-        dir.y += (mouse.y >= config::height-config::edgePixels) - (mouse.y < config::edgePixels);
+        dir.x += (mouse.x >= camera.viewportSize().x-config::edgePixels) - (mouse.x < config::edgePixels);
+        dir.y += (mouse.y >= camera.viewportSize().y-config::edgePixels) - (mouse.y < config::edgePixels);
     }
     camera.move({std::clamp(dir.x,-1.,1.), std::clamp(dir.y,-1.,1.)},1.0/config::hz);
     paint();
@@ -370,10 +410,12 @@ void Game::render() {
             al_draw_line(float(a.x),py,float(b.x),py,line,1);
         }
     }
+    if(showSprites) mg.drawDebris(camera,map);
     int count = drawBuildings();
     if (showFlow) drawFlow();
     drawUnits();
     for(const auto& effect:units.effects()) {
+        if(showSprites && mg.ready() && effect.mgTower && effect.kind!=CombatEffect::Shot) continue;
         if(effect.kind==CombatEffect::Blast) {
             if(showAttacks) drawDamageArea(camera,effect.area);
             continue;
@@ -387,6 +429,7 @@ void Game::render() {
         else al_draw_circle(x,y,radius,
                effect.kind==CombatEffect::Death ? al_map_rgb(220,66,80) : al_map_rgb(255,245,230),2);
     }
+    if(showSprites) mg.drawEffects(camera,buildings);
     drawTools();
     if(showDetails && !selectedUnits.empty()) drawUnitDebug();
     ++frameCount;
@@ -448,16 +491,26 @@ int Game::drawBuildings() const {
         Cell start = area.anchor();
         Vec2 tl = camera.toScreen({double(start.x),double(start.y)});
         Vec2 br = camera.toScreen({double(start.x+area.size()),double(start.y+area.size())});
-        if (br.x<=0 || br.y<=0 || tl.x>=config::width || tl.y>=config::height) return;
-        if (showOccupancy) fill(tl,br,al_map_rgb(104,109,117));
-        healthBar(float(tl.x),float(tl.y),float(br.x-tl.x),building.hp()/building.maxHP(),building.team);
+        bool sprite=showSprites && mg.ready() && building.type()==B::MachineGunTower;
+        double top=tl.y;
+        if(sprite) {
+            // The head and flash can extend above the footprint.
+            double margin=2*(br.x-tl.x);
+            if(br.x+margin<=0 || br.y+margin<=0 || tl.x-margin>=camera.viewportSize().x || tl.y-margin>=camera.viewportSize().y) return;
+            top=mg.drawTower(camera,building);
+            if(showOccupancy) outline(tl,br,al_map_rgb(188,201,210),false);
+        } else {
+            if (br.x<=0 || br.y<=0 || tl.x>=camera.viewportSize().x || tl.y>=camera.viewportSize().y) return;
+            if (showOccupancy) fill(tl,br,al_map_rgb(104,109,117));
+        }
+        healthBar(float(tl.x),float(top),float(br.x-tl.x),building.hp()/building.maxHP(),building.team);
         if (showNames) {
             const char* name = buildingName(building.type());
             if (building.type()==BuildingType::Gate) name = building.blocksMovement() ? "Shut" : "Open";
             // At distant zoom a single glyph fits inside even a one-cell footprint.
             char glyph[] = {name[0],0};
             if (al_get_text_width(font.get(),name)>br.x-tl.x) name = glyph;
-            al_draw_text(font.get(),white,float((tl.x+br.x)/2),float((tl.y+br.y-8)/2),ALLEGRO_ALIGN_CENTER,name);
+            al_draw_text(font.get(),white,float((tl.x+br.x)/2),float(sprite ? top-10 : (tl.y+br.y-8)/2),ALLEGRO_ALIGN_CENTER,name);
         }
         if(showAttacks && isTower(building.type())) {
             Vec2 p=camera.toScreen(area.center());
@@ -487,7 +540,7 @@ void Game::drawTools() const {
     al_draw_text(font.get(),white,panelX,helpY+2,0,
                  "Tab: team   A + LMB: attack-move   F: strategic targets   T: stop");
     al_draw_text(font.get(),white,panelX,helpY+14,0,
-                 "Shift: select / queue move   I: orders   H: range   D: stats   B: attacks");
+                 "Shift: select / queue move   I: orders   H: range   D: stats   B: attacks   M: MG art");
     al_draw_text(font.get(),white,panelX,helpY+26,0,
                  "Player: 1/2/3 weapon   Z open / C close   R: toggle selected gate");
     if(rejected && !commandError.empty())
@@ -562,7 +615,7 @@ void Game::drawFlow() const {
     for (int y=0;y<navigation.rows;y+=stride) for (int x=0;x<navigation.columns;x+=stride) {
         int i=navigation.index(x,y);
         Vec2 p=camera.toScreen(navigation.point(i));
-        if(p.x<0 || p.x>=config::width || p.y<0 || p.y>=config::height) continue;
+        if(p.x<0 || p.x>=camera.viewportSize().x || p.y<0 || p.y>=camera.viewportSize().y) continue;
         float sx=float(p.x),sy=float(p.y);
         int j=field.next[i];
         if (j<0) {
@@ -644,8 +697,8 @@ void Game::drawUnitDebug() const {
         if(u.type==debugType) { focus=&u; break; }
     }
     if(auto hero=units.player(team)) {
-        const float x=config::width-284,y=focus ? 169.f : 8.f;
-        fill({x,y},{config::width-8,y+76},al_map_rgb(28,36,44));
+        const float x=float(camera.viewportSize().x)-284,y=focus ? 169.f : 8.f;
+        fill({x,y},{camera.viewportSize().x-8,y+76},al_map_rgb(28,36,44));
         auto white=al_map_rgb(235,243,249),gold=al_map_rgb(255,216,90);
         al_draw_textf(font.get(),white,x+10,y+9,0,"Player #%llu   Range %.2f  [H]",
                       hero->id,hero->currentWeapon().range);
@@ -663,8 +716,8 @@ void Game::drawUnitDebug() const {
     const Unit& u=*focus;
     const auto& stats=unitStats(u.type);
     const auto& attack=u.currentWeapon();
-    const float left=config::width-284;
-    fill({left,8},{config::width-8,161},al_map_rgb(28,36,44));
+    const float left=float(camera.viewportSize().x)-284;
+    fill({left,8},{camera.viewportSize().x-8,161},al_map_rgb(28,36,44));
     auto white=al_map_rgb(235,243,249);
     auto heading=al_map_rgb(255,216,90);
     auto f=font.get();

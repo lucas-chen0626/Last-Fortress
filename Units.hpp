@@ -95,6 +95,7 @@ public:
     const Route* observedRoute(UnitType type,Team team) const;
     bool command(const std::set<UnitId>& ids,Order order,Vec2 point={},TargetId object={});
     const std::vector<CombatEffect>& effects() const { return visuals; }
+    size_t firstNewEffect() const { return newEffectIndex; }
     const char* navigationStatus() const { return navStatus; }
     Units(const Units&) = delete;
     Units& operator=(const Units&) = delete;
@@ -122,6 +123,10 @@ private:
     Map& map;
     BuildingManager& buildings;
     std::vector<Unit> units;
+    // Scratch indices, rebuilt after active movement and valid only for this tick.
+    std::vector<size_t> pushHeads, pushNext;
+    std::vector<std::vector<size_t>> pushNeighbors;
+    void collectPushNeighbors(double maxTravel);
     NavigationGrid makeGrid(double radius);
     std::array<NavigationGrid,3> grids{makeGrid(balance::small),makeGrid(balance::medium),makeGrid(balance::large)};
     static size_t layer(double radius) {
@@ -130,6 +135,7 @@ private:
     std::map<std::pair<Team,size_t>,NavigationGrid> attackGrids;
     std::vector<std::shared_ptr<Route>> routes;
     std::vector<CombatEffect> visuals;
+    size_t newEffectIndex=0;
     double now=0;
     NavigationGrid& graph(const Route& route);
     bool sweepPath(Vec2 a,Vec2 b,double radius,const Team* team,BuildingId* hit=nullptr) const;

@@ -1,0 +1,226 @@
+{
+  "asset": "Last Fortress / Electromagnetic piercer tower (working name)",
+  "png_count": 21,
+  "format": "RGBA PNG",
+  "image_size_px": [
+    256,
+    256
+  ],
+  "footprint_tiles": [
+    2,
+    2
+  ],
+  "ground_anchor_px": [
+    128,
+    209
+  ],
+  "direction_order": [
+    "N",
+    "NE",
+    "E",
+    "SE",
+    "S",
+    "SW",
+    "W",
+    "NW"
+  ],
+  "direction_angles_deg_clockwise_from_n": [
+    0,
+    45,
+    90,
+    135,
+    180,
+    225,
+    270,
+    315
+  ],
+  "states": {
+    "healthy": {
+      "N": {
+        "file": "rail_turret_idle_n.png",
+        "muzzle_px": [
+          128,
+          11
+        ]
+      },
+      "NE": {
+        "file": "rail_turret_idle_ne.png",
+        "muzzle_px": [
+          211,
+          21
+        ]
+      },
+      "E": {
+        "file": "rail_turret_idle_e.png",
+        "muzzle_px": [
+          246,
+          105
+        ]
+      },
+      "SE": {
+        "file": "rail_turret_idle_se.png",
+        "muzzle_px": [
+          219,
+          150
+        ]
+      },
+      "S": {
+        "file": "rail_turret_idle_s.png",
+        "muzzle_px": [
+          128,
+          151
+        ]
+      },
+      "SW": {
+        "file": "rail_turret_idle_sw.png",
+        "muzzle_px": [
+          40,
+          143
+        ]
+      },
+      "W": {
+        "file": "rail_turret_idle_w.png",
+        "muzzle_px": [
+          30,
+          105
+        ]
+      },
+      "NW": {
+        "file": "rail_turret_idle_nw.png",
+        "muzzle_px": [
+          45,
+          22
+        ]
+      }
+    },
+    "damaged": {
+      "N": {
+        "file": "rail_turret_damaged_n.png",
+        "muzzle_px": [
+          128,
+          11
+        ]
+      },
+      "NE": {
+        "file": "rail_turret_damaged_ne.png",
+        "muzzle_px": [
+          211,
+          21
+        ]
+      },
+      "E": {
+        "file": "rail_turret_damaged_e.png",
+        "muzzle_px": [
+          246,
+          105
+        ]
+      },
+      "SE": {
+        "file": "rail_turret_damaged_se.png",
+        "muzzle_px": [
+          219,
+          150
+        ]
+      },
+      "S": {
+        "file": "rail_turret_damaged_s.png",
+        "muzzle_px": [
+          128,
+          151
+        ]
+      },
+      "SW": {
+        "file": "rail_turret_damaged_sw.png",
+        "muzzle_px": [
+          40,
+          143
+        ]
+      },
+      "W": {
+        "file": "rail_turret_damaged_w.png",
+        "muzzle_px": [
+          30,
+          105
+        ]
+      },
+      "NW": {
+        "file": "rail_turret_damaged_nw.png",
+        "muzzle_px": [
+          45,
+          22
+        ]
+      }
+    }
+  },
+  "effects": {
+    "muzzle_ring": {
+      "file": "rail_muzzle_ring.png",
+      "size_px": [
+        256,
+        256
+      ],
+      "anchor_px": [
+        101,
+        124
+      ],
+      "facing": "E"
+    },
+    "beam": {
+      "file": "rail_beam.png",
+      "size_px": [
+        1024,
+        128
+      ],
+      "start_px": [
+        8,
+        64
+      ],
+      "end_px": [
+        1016,
+        64
+      ],
+      "facing": "E"
+    },
+    "beam_decay": {
+      "file": "rail_beam_decay.png",
+      "size_px": [
+        1024,
+        128
+      ],
+      "start_px": [
+        8,
+        64
+      ],
+      "end_px": [
+        1016,
+        64
+      ],
+      "facing": "E"
+    },
+    "hit_spark": {
+      "file": "rail_hit_spark.png",
+      "size_px": [
+        256,
+        256
+      ],
+      "anchor_px": [
+        125,
+        125
+      ]
+    }
+  },
+  "destroyed": {
+    "file": "rail_turret_destroyed.png",
+    "anchor_px": [
+      128,
+      209
+    ]
+  },
+  "render_notes": [
+    "Instant full-length beam, then same-length decay. No moving projectile.",
+    "Align beam end with damage endpoint and start with muzzle; scale length and width independently in world units.",
+    "Muzzle coordinates estimated visually; calibrate in Allegro. N/NE/NW generated separately, so minor head/rail perspective differences remain.",
+    "Healthy and damaged each have identical base pixels at y>=171. The upper region is reused for each direction, with only the lamp recolored red.",
+    "No static smoke. Death overrides firing; firing overrides hit reaction."
+  ]
+}

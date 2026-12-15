@@ -171,6 +171,25 @@ int main() {
     dragCamera.drag({-100000,-100000});
     assert(close(dragCamera.toWorld({0,0}).x,0) && close(dragCamera.toWorld({0,0}).y,0));
 
+    Camera resized({1280,720},bounds);
+    resized.drag({800,700});
+    resized.zoom({640,360},1.25);
+    auto middle=resized.toWorld({640,360});
+    for(Vec2 size:{Vec2{1920,1080},Vec2{1600,1200},Vec2{1280,720}}) {
+        resized.resize(size);
+        auto p=resized.toScreen(middle);
+        assert(close(p.x,size.x/2) && close(p.y,size.y/2));
+        assert(close(resized.toScreen({middle.x+1,middle.y}).x-p.x,config::initialScale*1.25));
+        auto corner=resized.toScreen(resized.toWorld({size.x-1,size.y-1}));
+        assert(close(corner.x,size.x-1) && close(corner.y,size.y-1));
+    }
+    resized.zoom({640,360},.001);
+    resized.resize({1920,1080});
+    auto mapCenter=resized.toScreen({bounds.x/2,bounds.y/2});
+    assert(close(mapCenter.x,960) && close(mapCenter.y,540));
+    resized.resize({0,0});
+    assert(resized.viewportSize().x==1920 && resized.viewportSize().y==1080);
+
     Camera camera({1280,720},bounds);
     camera.move({1,1},0.5);
     Vec2 anchor{311,217}, world=camera.toWorld(anchor);

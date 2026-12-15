@@ -1,0 +1,77 @@
+{
+  "asset": "Last Fortress / Electric Trap",
+  "png_count": 6,
+  "format": "RGBA PNG",
+  "footprint_tiles": [
+    1,
+    1
+  ],
+  "blocks_movement": false,
+  "states": {
+    "idle": {
+      "file": "electric_trap_idle.png",
+      "size_px": [
+        128,
+        128
+      ],
+      "anchor_px": [
+        64,
+        64
+      ]
+    },
+    "damaged": {
+      "file": "electric_trap_damaged.png",
+      "size_px": [
+        128,
+        128
+      ],
+      "anchor_px": [
+        64,
+        64
+      ]
+    },
+    "destroyed": {
+      "file": "electric_trap_destroyed.png",
+      "size_px": [
+        128,
+        128
+      ],
+      "anchor_px": [
+        64,
+        64
+      ]
+    }
+  },
+  "body_nominal_width_px": 112,
+  "body_scale_note": "Scale nominal 112 px body width to one tile. Place anchor at trap center; adjust visually in game. Draw below units.",
+  "effects": {
+    "frames": [
+      "electric_discharge_start.png",
+      "electric_discharge_peak.png",
+      "electric_discharge_decay.png"
+    ],
+    "size_px": [
+      512,
+      512
+    ],
+    "anchor_px": [
+      256,
+      256
+    ],
+    "nominal_diameter_px": 464,
+    "radius_tiles": 1.5,
+    "diameter_tiles": 3,
+    "suggested_frame_durations_seconds": [
+      0.08,
+      0.1,
+      0.14
+    ],
+    "render_note": "Draw one effect per trap activation, not per target; scale nominal 464 px diameter to 3 world tiles; transparent background; do not draw after destruction. Timings and anchor are suggested, not engine-tested."
+  },
+  "notes": [
+    "Healthy amber indicator; damaged red indicator. Wreck emission reduced.",
+    "Independent discharge sprites do not contain the trap.",
+    "Effects are visually approximate circular AOE; collision remains game-side.",
+    "No Allegro runtime test performed."
+  ]
+}

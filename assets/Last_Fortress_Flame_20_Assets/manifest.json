@@ -1,0 +1,228 @@
+{
+  "asset": "Last Fortress / Flamethrower tower",
+  "png_count": 20,
+  "image_size_px": [
+    256,
+    256
+  ],
+  "effect_size_px": [
+    512,
+    512
+  ],
+  "format": "RGBA PNG",
+  "footprint_tiles": [
+    2,
+    2
+  ],
+  "ground_anchor_px": [
+    128,
+    209
+  ],
+  "direction_order": [
+    "N",
+    "NE",
+    "E",
+    "SE",
+    "S",
+    "SW",
+    "W",
+    "NW"
+  ],
+  "direction_angles_deg_clockwise_from_n": [
+    0,
+    45,
+    90,
+    135,
+    180,
+    225,
+    270,
+    315
+  ],
+  "states": {
+    "healthy": {
+      "N": {
+        "file": "flame_turret_idle_n.png",
+        "muzzle_px": [
+          128,
+          48
+        ],
+        "muzzle_visible": false
+      },
+      "NE": {
+        "file": "flame_turret_idle_ne.png",
+        "muzzle_px": [
+          207,
+          90
+        ],
+        "muzzle_visible": true
+      },
+      "E": {
+        "file": "flame_turret_idle_e.png",
+        "muzzle_px": [
+          231,
+          106
+        ],
+        "muzzle_visible": true
+      },
+      "SE": {
+        "file": "flame_turret_idle_se.png",
+        "muzzle_px": [
+          195,
+          132
+        ],
+        "muzzle_visible": true
+      },
+      "S": {
+        "file": "flame_turret_idle_s.png",
+        "muzzle_px": [
+          128,
+          149
+        ],
+        "muzzle_visible": true
+      },
+      "SW": {
+        "file": "flame_turret_idle_sw.png",
+        "muzzle_px": [
+          56,
+          132
+        ],
+        "muzzle_visible": true
+      },
+      "W": {
+        "file": "flame_turret_idle_w.png",
+        "muzzle_px": [
+          25,
+          106
+        ],
+        "muzzle_visible": true
+      },
+      "NW": {
+        "file": "flame_turret_idle_nw.png",
+        "muzzle_px": [
+          74,
+          91
+        ],
+        "muzzle_visible": true
+      }
+    },
+    "damaged": {
+      "N": {
+        "file": "flame_turret_damaged_n.png",
+        "muzzle_px": [
+          128,
+          48
+        ],
+        "muzzle_visible": false
+      },
+      "NE": {
+        "file": "flame_turret_damaged_ne.png",
+        "muzzle_px": [
+          207,
+          90
+        ],
+        "muzzle_visible": true
+      },
+      "E": {
+        "file": "flame_turret_damaged_e.png",
+        "muzzle_px": [
+          231,
+          106
+        ],
+        "muzzle_visible": true
+      },
+      "SE": {
+        "file": "flame_turret_damaged_se.png",
+        "muzzle_px": [
+          195,
+          132
+        ],
+        "muzzle_visible": true
+      },
+      "S": {
+        "file": "flame_turret_damaged_s.png",
+        "muzzle_px": [
+          128,
+          149
+        ],
+        "muzzle_visible": true
+      },
+      "SW": {
+        "file": "flame_turret_damaged_sw.png",
+        "muzzle_px": [
+          56,
+          132
+        ],
+        "muzzle_visible": true
+      },
+      "W": {
+        "file": "flame_turret_damaged_w.png",
+        "muzzle_px": [
+          25,
+          106
+        ],
+        "muzzle_visible": true
+      },
+      "NW": {
+        "file": "flame_turret_damaged_nw.png",
+        "muzzle_px": [
+          74,
+          91
+        ],
+        "muzzle_visible": true
+      }
+    },
+    "destroyed": {
+      "file": "flame_turret_destroyed.png"
+    }
+  },
+  "display_priority": [
+    "destroyed",
+    "fire",
+    "hit",
+    "idle"
+  ],
+  "effects": {
+    "fire": {
+      "file": "flame_muzzle_flash.png",
+      "pivot_px": [
+        32,
+        256
+      ],
+      "facing": "E",
+      "image_size_px": [
+        512,
+        512
+      ]
+    },
+    "stream": {
+      "files": [
+        "flame_stream_01.png",
+        "flame_stream_02.png"
+      ],
+      "pivot_px": [
+        32,
+        256
+      ],
+      "facing": "E",
+      "image_size_px": [
+        512,
+        512
+      ],
+      "nominal_content_length_px": 448,
+      "nominal_content_height_px": 300,
+      "note": "Alternate A/B at equal scale. Scale independent of tower sprite to match effective range; rotate to actual aim. For hidden north-facing nozzle draw behind turret. No extra range stage."
+    },
+    "hit": {
+      "file": "hit_spark.png",
+      "external_asset": true,
+      "source": "Last_Fortress_MG_19_Assets.zip"
+    }
+  },
+  "notes": [
+    "Fixed lower tower portion below y=166 is identical within each state; damage is concentrated at the foot plate and top lamp changes to red. No smoke.",
+    "Fuel module integrated at rear of rotating head.",
+    "Muzzle coordinates approximate, especially N (occluded). Check runtime alignment.",
+    "Flame effects dematted from generated checkerboard; slight edge/shape differences may remain.",
+    "Art does not change collision, range, or HP; tune effect display scale against current game logic."
+  ]
+}

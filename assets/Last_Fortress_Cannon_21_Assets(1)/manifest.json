@@ -1,0 +1,206 @@
+{
+  "asset": "Last Fortress / Cannon tower",
+  "png_count": 21,
+  "image_size_px": [
+    256,
+    256
+  ],
+  "format": "RGBA PNG",
+  "footprint_tiles": [
+    2,
+    2
+  ],
+  "ground_anchor_px": [
+    128,
+    209
+  ],
+  "direction_order": [
+    "N",
+    "NE",
+    "E",
+    "SE",
+    "S",
+    "SW",
+    "W",
+    "NW"
+  ],
+  "direction_angles_deg_clockwise_from_n": [
+    0,
+    45,
+    90,
+    135,
+    180,
+    225,
+    270,
+    315
+  ],
+  "states": {
+    "healthy": {
+      "N": {
+        "file": "cannon_turret_idle_n.png",
+        "muzzle_px": [
+          126,
+          16
+        ]
+      },
+      "NE": {
+        "file": "cannon_turret_idle_ne.png",
+        "muzzle_px": [
+          177,
+          42
+        ]
+      },
+      "E": {
+        "file": "cannon_turret_idle_e.png",
+        "muzzle_px": [
+          202,
+          86
+        ]
+      },
+      "SE": {
+        "file": "cannon_turret_idle_se.png",
+        "muzzle_px": [
+          173,
+          132
+        ]
+      },
+      "S": {
+        "file": "cannon_turret_idle_s.png",
+        "muzzle_px": [
+          128,
+          150
+        ]
+      },
+      "SW": {
+        "file": "cannon_turret_idle_sw.png",
+        "muzzle_px": [
+          71,
+          131
+        ]
+      },
+      "W": {
+        "file": "cannon_turret_idle_w.png",
+        "muzzle_px": [
+          55,
+          86
+        ]
+      },
+      "NW": {
+        "file": "cannon_turret_idle_nw.png",
+        "muzzle_px": [
+          75,
+          40
+        ]
+      }
+    },
+    "damaged": {
+      "N": {
+        "file": "cannon_turret_damaged_n.png",
+        "muzzle_px": [
+          126,
+          16
+        ]
+      },
+      "NE": {
+        "file": "cannon_turret_damaged_ne.png",
+        "muzzle_px": [
+          177,
+          42
+        ]
+      },
+      "E": {
+        "file": "cannon_turret_damaged_e.png",
+        "muzzle_px": [
+          202,
+          86
+        ]
+      },
+      "SE": {
+        "file": "cannon_turret_damaged_se.png",
+        "muzzle_px": [
+          173,
+          132
+        ]
+      },
+      "S": {
+        "file": "cannon_turret_damaged_s.png",
+        "muzzle_px": [
+          128,
+          150
+        ]
+      },
+      "SW": {
+        "file": "cannon_turret_damaged_sw.png",
+        "muzzle_px": [
+          71,
+          131
+        ]
+      },
+      "W": {
+        "file": "cannon_turret_damaged_w.png",
+        "muzzle_px": [
+          55,
+          86
+        ]
+      },
+      "NW": {
+        "file": "cannon_turret_damaged_nw.png",
+        "muzzle_px": [
+          75,
+          40
+        ]
+      }
+    },
+    "destroyed": {
+      "file": "cannon_turret_destroyed.png"
+    }
+  },
+  "effects": {
+    "fire": {
+      "file": "cannon_muzzle_flash.png",
+      "pivot_px": [
+        75,
+        128
+      ],
+      "facing": "E",
+      "note": "Align pivot to muzzle; rotate in screen space."
+    },
+    "projectile": {
+      "file": "cannon_shell.png",
+      "pivot_px": [
+        128,
+        128
+      ],
+      "facing": "E",
+      "note": "Rotate to aim; collision independent of sprite."
+    },
+    "explosion": {
+      "files": [
+        "cannon_explosion_01.png",
+        "cannon_explosion_02.png"
+      ],
+      "pivot_px": [
+        128,
+        209
+      ],
+      "note": "Play in order, then fade; scale to actual AOE."
+    },
+    "hit": {
+      "file": "hit_spark.png",
+      "external_asset": true,
+      "source": "Last_Fortress_MG_19_Assets.zip"
+    }
+  },
+  "display_priority": [
+    "destroyed",
+    "fire",
+    "hit",
+    "idle"
+  ],
+  "notes": [
+    "Healthy/damaged selection independent of transient effects. No smoke or separate indicator control.",
+    "Fixed lower base is shared across eight directions in each state; damage only affects the base.",
+    "Muzzle and ground anchor coordinates are approximate and should be tested in Allegro.",
+    "No hit_spark duplicated in this package."
+  ]
+}

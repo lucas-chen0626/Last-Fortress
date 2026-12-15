@@ -15,6 +15,14 @@ void Camera::constrain() {
     origin.x = axis(origin.x, bounds.x - viewport.x / scale);
     origin.y = axis(origin.y, bounds.y - viewport.y / scale);
 }
+void Camera::resize(Vec2 pixels) {
+    if(pixels.x<=0 || pixels.y<=0) return;
+    // Keep the world point under the viewport center unless a map edge intervenes.
+    origin.x+=(viewport.x-pixels.x)/(2*scale);
+    origin.y+=(viewport.y-pixels.y)/(2*scale);
+    viewport=pixels;
+    constrain();
+}
 void Camera::move(Vec2 direction, double seconds) {
     double length = std::hypot(direction.x, direction.y);
     if (length == 0) return;

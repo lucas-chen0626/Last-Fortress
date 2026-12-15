@@ -232,6 +232,49 @@ void Units::wanderStep(Unit& u,double dt) {
 void Units::refreshNavigation(const std::vector<CombatBody>& scene) {
     for(auto& route:routes) refreshRoute(*route,scene);
 }
+void Units::collectPushNeighbors(double maxTravel) {
+    constexpr double maxSeparation=[] {
+        double largest=0;
+        for(const auto& stats:balance::units) largest=std::max(largest,stats.separation);
+        return largest;
+    }();
+    // Both units may move during the passes. Even at maximum travel a pair
+    // that can touch starts in the same cell or one of its eight neighbors.
+    constexpr double cellSize=2*(maxSeparation+config::maxPushStep);
+    static_assert(cellSize>0);
+    const int columns=int(std::ceil(map.width()/cellSize));
+    const int rows=int(std::ceil(map.height()/cellSize));
+    const size_t end=units.size();
+    pushNeighbors.resize(end);
+    if(end<2) {
+        if(end) pushNeighbors.front().clear();
+        return;
+    }
+    pushHeads.assign(columns*rows,end);
+    pushNext.resize(end);
+    // Insert in reverse so every neighbor already in the grid has j > i.
+    for(size_t i=end;i-- > 0;) {
+        auto& neighbors=pushNeighbors[i];
+        neighbors.clear();
+        const auto& a=units[i];
+        if(a.removed) continue;
+        const int x=int(a.position.x/cellSize), y=int(a.position.y/cellSize);
+        const double reach=unitStats(a.type).separation+maxSeparation+2*maxTravel;
+        for(int row=std::max(0,y-1);row<=std::min(rows-1,y+1);++row) {
+            for(int col=std::max(0,x-1);col<=std::min(columns-1,x+1);++col) {
+                for(size_t j=pushHeads[row*columns+col];j!=end;j=pushNext[j]) {
+                    Vec2 d=sub(units[j].position,a.position);
+                    if(dot(d,d)<=reach*reach) neighbors.push_back(j);
+                }
+            }
+        }
+        // Corrections are immediate, so preserve the old global pair order.
+        std::sort(neighbors.begin(),neighbors.end());
+        auto& head=pushHeads[y*columns+x];
+        pushNext[i]=head;
+        head=i;
+    }
+}
 void Units::update(double dt) {
     if (!(dt>0) || !std::isfinite(dt)) return;
     now+=dt;
@@ -240,7 +283,8 @@ void Units::update(double dt) {
     refreshNavigation(scene);
     resolveCombat(dt,scene);
     std::vector<Vec2> before;
-    std::vector<double> budget(units.size(),std::min(config::pushSpeed*dt,config::maxPushStep));
+    const double maxTravel=std::min(config::pushSpeed*dt,config::maxPushStep);
+    std::vector<double> budget(units.size(),maxTravel);
     for (auto& u:units) {
         before.push_back(u.position);
         if(u.removed) continue;
@@ -267,10 +311,10 @@ void Units::update(double dt) {
         budget[i]-=length(sub(next,u.position));
         u.displaceTo(next);
     };
+    collectPushNeighbors(maxTravel);
     for (int pass=0;pass<config::pushPasses;++pass) {
-        for (std::size_t i=0;i<units.size();++i) for (std::size_t j=i+1;j<units.size();++j) {
+        for (std::size_t i=0;i<units.size();++i) for (size_t j:pushNeighbors[i]) {
             const auto& a=units[i]; const auto& b=units[j];
-            if (a.removed || b.removed) continue;
             auto& sa=unitStats(a.type); auto& sb=unitStats(b.type);
             Vec2 d=sub(b.position,a.position);
             double range=sa.separation+sb.separation;

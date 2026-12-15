@@ -302,24 +302,27 @@ std::uint64_t Units::takeKillRewards(Team team) {
 void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
     for(auto& v:visuals) v.time-=dt;
     visuals.erase(std::remove_if(visuals.begin(),visuals.end(),[](const auto& v){return v.time<=0;}),visuals.end());
-    struct Hit { TargetId target; double raw; Vec2 center; Team attacker; };
+    newEffectIndex=visuals.size();
+    struct Hit { TargetId target; double raw; Vec2 center; Team attacker; Vec2 source; };
     std::vector<Hit> hits;
-    auto blast=[&](Team team,const Weapon& w,const AttackArea& area) {
+    auto blast=[&](const CombatBody& source,const Weapon& w,const AttackArea& area) {
         const auto before=hits.size();
-        for(const auto& b:scene) if(b.team!=team && area.intersects(b))
-            hits.push_back({b.key,w.damage,b.center,team});
+        for(const auto& b:scene) if(b.team!=source.team && area.intersects(b))
+            hits.push_back({b.key,w.damage,b.center,source.team,source.center});
         if(hits.size()==before) return false;
         visuals.push_back({area.origin,area.origin,w.area.radius,.32,CombatEffect::Blast,area});
         return true;
     };
     auto fire=[&](const CombatBody& source,const CombatBody& victim,const Weapon& w,Vec2 facing) {
         visuals.push_back({source.center,victim.center,0,.12,CombatEffect::Shot});
+        if(source.key.building && buildings.find(source.key.id)->type()==BuildingType::MachineGunTower)
+            visuals.back().mgTower=source.key.id;
         if(w.area.kind==AttackShape::Single) {
-            hits.push_back({victim.key,w.damage,victim.center,source.team});
+            hits.push_back({victim.key,w.damage,victim.center,source.team,source.center});
             return;
         }
         Vec2 origin=w.area.kind==AttackShape::Circle ? victim.center : source.center;
-        blast(source.team,w,{w.area,origin,facing,victim.key});
+        blast(source,w,{w.area,origin,facing,victim.key});
     };
     auto engage=[&](const CombatBody& source,const Weapon& w,TargetId& enemy,double& cooldown,
                     Vec2& facing,const Route* route,BuildingId obstacle) {
@@ -355,7 +358,7 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
             b->cooldown=std::max(0.,b->cooldown-dt);
             if(trap) {
                 // A single pass both detects contact and queues the pulse.
-                if(b->cooldown<=1e-8 && blast(body.team,attack,{attack.area,body.center,{},{}}))
+                if(b->cooldown<=1e-8 && blast(body,attack,{attack.area,body.center,{},{}}))
                     b->cooldown=attack.interval;
             } else engage(body,attack,b->enemy,b->cooldown,b->facing,nullptr,0);
         } else {
@@ -378,11 +381,19 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
     for(const auto& hit:hits) {
         Vitality* life=nullptr;
         Unit* u=nullptr;
-        if(hit.target.building) {if(auto b=buildings.find(hit.target.id)) life=&b->life;}
+        Building* building=nullptr;
+        if(hit.target.building) {
+            building=buildings.find(hit.target.id);
+            if(building) life=&building->life;
+        }
         else if((u=find(hit.target.id))) life=&u->life;
         if(!life || !life->damage(hit.raw)) continue;
         bool died=life->current<=0;
         visuals.push_back({hit.center,hit.center,died?.7:.22,died?.3:.12,died?CombatEffect::Death:CombatEffect::Hit});
+        if(building && building->type()==BuildingType::MachineGunTower) {
+            visuals.back().mgTower=building->id();
+            visuals.back().from=hit.source;
+        }
         anyDeath|=died;
         if(died && life->reward>0) pendingRewards[static_cast<size_t>(hit.attacker)]+=life->reward;
         if(died && u) {

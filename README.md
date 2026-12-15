@@ -10,6 +10,7 @@ C++ / Allegro RTS survival game — Final Project
 
 | 操作 | 效果 |
 |---|---|
+| F11 | 切換無邊框全螢幕（預設，使用桌面解析度）與 1280×720 視窗。維持每格像素與縮放倍率，地圖邊界內盡量保留鏡頭中心。切換會結束進行中的框選、中鍵拖曳和筆刷操作。 |
 | 1 ／ 2 ／ 3 | 全域切換 Machine Gun、Sniper Rifle、Shotgun。主鍵盤或數字鍵盤皆可，無需選取。 |
 | Z ／ C | 以目前陣營 Player 為中心，Z 開啟前方所有友方 Gate，C 關閉。無需選取 Player 或 Gate。 |
 | R | Sandbox 單門測試。用 Select 選取友方 Gate，再按 R 切換該門。 |
@@ -21,6 +22,7 @@ C++ / Allegro RTS survival game — Final Project
 | Shift＋右鍵地面 | 追加移動點。待機單位立即起步，已有指令的單位等目前指令結束再走。 |
 | Shift＋A → 左鍵地面 | 按住 Shift 到點地面時，追加 A-move。途中接戰會保留這一段，戰鬥結束後繼續往原目的地走。 |
 | I | 切換選取單位的指令線（預設開）。金線為目前的地點或指定目標，待執行的 Move 用青線，A-move 用橘紅線。 |
+| M | 切換機槍塔 PNG（預設開啟）與原始幾何顯示。W 切換占地，Q 切換名稱，B 控制 Debug 線條，不會關掉 PNG 特效。 |
 | B | 切換砲塔朝向、攻擊連線和傷害區域（預設開）。 |
 | H | 切換本方 Player 與所選單位的橘色攻擊圈（預設關）。半徑是自身碰撞半徑加實際武器射程，敵人外緣碰到圈即進入射程。 |
 | D | 切換右上角武器與單位屬性（預設開）。混選時優先顯示目前流場體型的第一隻，按 [ 輪換體型。 |
@@ -110,6 +112,7 @@ Boss 的流場終點為 1.10 格、實際射程為 1.25 格。其餘近戰的流
 - 武器欄依序為傷害、索敵射程、間隔、傷害形狀（省略即 Single）。實際每次傷害為正傷害扣護甲，最低 1 點。近戰射程由 `meleeFlowRange` 或 `bossFlowRange` 加 `meleeRangeTolerance` 得到。Player 兩種射程都讀取當前武器的 `range`。
 - 遊蕩版的獎勵乘 `balance::wanderRewardMultiplier`（3），移速乘 `config::wanderSpeedScale`（0.5），不使用武器。Player 不提供遊蕩模式。
 - [Config.hpp](Config.hpp) 的 `maxQueuedOrders` 控制待執行上限，`flowGraceSeconds` 控制不可達緩衝，`pushPasses`、`pushSpeed` 和 `maxPushStep` 控制共用推擠。
+- [Units.cpp](Units.cpp) 的 `collectPushNeighbors` 在每 Tick 主動移動後建立分區。分區邊長為 `2 × (最大 separation + maxPushStep)`，目前為 3 格。每隻單位檢查本區和周圍八區，預留雙方可能的位移，依原單位索引順序處理。各輪推擠共用候選清單，每次仍以當前位置判定接觸。調整體型或推擠上限時無需另改分區大小。
 
 | 建築 | 工具按鈕 | 占地 | HP | 護甲 | 通行 | 傷害／射程／間隔 |
 |---|---|---|---:|---:|---|---|
@@ -129,6 +132,26 @@ Boss 的流場終點為 1.10 格、實際射程為 1.25 格。其餘近戰的流
 **Electric Trap** 可讓單位走過。冷卻完成後，只要有敵方單位或建築碰到陷阱中心的圓形範圍，就對範圍內每個敵人各結算一次傷害。友軍不觸發也不受傷。空場時保持就緒，敵人留在範圍內會在冷卻結束時再次觸發。陷阱不轉向、不鎖定目標，也不列入 F 的防禦塔策略目標。
 
 在 [Balance.hpp](Balance.hpp) 搜尋 `// Electric Trap`。武器欄 `{20,0,1.0,DamageShape::circle(1.5)}` 依序是傷害、未使用的索敵射程（保持 0）、冷卻秒數和圓形半徑（格）。按 B 開啟攻擊顯示，觸發時會從陷阱中心顯示橘圈 0.32 秒，範圍與傷害判定相同。
+
+### 機槍塔素材測試
+
+執行 `build.cmd` 會把 [19 張原圖](assets/Last_Fortress_MG_19_Assets) 複製到執行檔旁的 `assets/Last_Fortress_MG_19_Assets/`，並部署 Allegro Image DLL。遊戲啟動時一次載入，任一張遺失或尺寸不符會在終端顯示檔名，整座塔回退到幾何圖形。修改 PNG 後請重新建置並啟動。manifest 僅供校對，遊戲不解析 JSON。
+
+在空地放置藍方 MG Tower，按 Tab 後在不同方向放一隻紅方 Heavy。先按 B、Q、W 關掉方向線、名稱與占地，觀察轉向與射擊，再開 W 比對 2×2 占地。讓 Heavy 貼近塔身測試受擊。90 HP 仍顯示正常塔身，低於 90 HP 切換受損圖。戰鬥摧毀時立即釋放占地，原地重建會蓋掉殘骸。Sandbox 手動刪除不產生戰鬥殘骸。
+
+在 [MachineGunTowerVisual.cpp](MachineGunTowerVisual.cpp) 頂端調整。圖片座標原點在左上，向右、向下為正。
+
+| 參數 | 預設值 | 用途 |
+|---|---|---|
+| `canvas`、`baseWidth`、`visualScale` | 256、136 px、1.0 | 塔座寬對齊建築占地，預設每格 32 px 時完整畫布寬約 120.47 px |
+| `anchor`、`offset` | (128,209) px、(0,−0.28) 格 | 將錨點對齊占地下緣中央再向上移 0.28 格，讓底部可見像素貼齊占地 |
+| `barY`、`damagedThreshold` | −39 px、0.5 | 血條位置參考線及受損血量比例 |
+| `muzzle`、`pivot` | 16 對槍口座標、(128,128) px | 前八對正常，後八對受損，各自從北順時針。兩管同時顯示槍火，每次攻擊仍只結算一次單體傷害 |
+| `hitCenter`、`hitOffset` | (128,133) px、43 px | 從塔身向攻擊來源偏移火花，僅為視覺近似 |
+| `flashScale`、`flashWidth`、`sparkScale` | 0.78、0.42、1.0 | 單管槍火長度、寬度與受擊火花倍率 |
+| `fireSeconds`、`hitSeconds`、`hitInterval`、`debrisSeconds` | 0.08、0.12、0.05、3 秒 | 槍火、受擊、同塔受擊特效最短間隔、殘骸壽命 |
+
+本次沿用建築先畫、單位後畫的順序。塔身超出占地的部分尚未依地面 Y 座標處理前後遮擋。
 
 ### 四種即時攻擊形狀
 

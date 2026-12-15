@@ -111,6 +111,31 @@ void towerPatterns() {
         }
     }
 }
+void machineGunEvents() {
+    for(bool lethal:{false,true}) {
+        World s;
+        auto id=s.buildings.place(B::MachineGunTower,{70,70});
+        assert(id && s.units.spawn(U::HeavyZombie,{73,71},Team::Red));
+        if(lethal) s.buildings.find(id)->life.current=1;
+        s.tick();
+        int shots=0,impacts=0;
+        for(const auto& e:s.units.effects()) if(e.mgTower) {
+            assert(e.mgTower==id);
+            if(e.kind==CombatEffect::Shot) {
+                ++shots;
+                assert(e.from.x==71 && e.to.x==73);
+            } else {
+                ++impacts;
+                assert(e.kind==(lethal?CombatEffect::Death:CombatEffect::Hit));
+                assert(e.from.x==73 && e.to.x==71 && e.to.y==71);
+            }
+        }
+        assert(shots==1 && impacts==1 && s.map.isWalkable({70,70})==lethal);
+        if(lethal) assert(!s.buildings.find(id) && s.units.place(B::MachineGunTower,{70,70}));
+        s.tick();
+        assert(s.units.firstNewEffect()==s.units.effects().size() || lethal);
+    }
+}
 void electricTrap() {
     World s;
     const auto& data=buildingTemplate(B::ElectricTrap);
@@ -803,7 +828,7 @@ void pursuit() {
 }
 void testCombat() {
     playerWeapons(); playerShapes(); switchWhileBlocked(); for(auto o:{Order::Advance,Order::Attack,Order::Siege}) switchOnRoute(o);
-    shapeBoundaries(); directionalReach(); towerPatterns(); electricTrap(); areaCombat(); productionTemplates();
+    shapeBoundaries(); directionalReach(); towerPatterns(); machineGunEvents(); electricTrap(); areaCombat(); productionTemplates();
     for(auto order:{Order::Move,Order::Advance,Order::Attack,Order::Siege}) resumeAfterCrowd(order);
     for(auto front:{U::baseunit1,U::baseunit2,U::baseunit3})
         for(auto rear:{U::baseunit1,U::baseunit2,U::baseunit3})

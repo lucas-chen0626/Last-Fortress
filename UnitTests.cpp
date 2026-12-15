@@ -262,6 +262,52 @@ void separation() {
     assert(30.65-weighted.units.all()[0].position.x > weighted.units.all()[1].position.x-32);
     assert(weighted.units.all()[1].position.x>32);
 }
+void localPush() {
+    // A pair across a diagonal cell boundary. Both units have room to separate.
+    Scene s;
+    auto a=s.units.spawn(T::HeavyZombie,{29.35,35.35});
+    auto b=s.units.spawn(T::HeavyZombie,{30.65,36.65});
+    assert(a && b);
+    s.units.update(tick);
+    const auto& units=s.units.all();
+    assert(units[0].position.x<29.35 && units[1].position.y>36.65);
+    s.units.remove(a);
+    s.units.cleanup();
+    auto pos=units.front().position;
+    s.units.update(tick);
+    assert(near(units.front().position.x,pos.x) && near(units.front().position.y,pos.y));
+    s.units.remove(b);
+    s.units.cleanup();
+    s.units.update(tick);
+    // Corners exercise the first and last rows and columns after index reuse.
+    for(double x:{1.,s.map.width()-1.}) for(double y:{1.,s.map.height()-1.}) {
+        assert(s.units.spawn(T::HeavyZombie,{x,y}));
+        assert(s.units.spawn(T::HeavyZombie,{x+(x==1?1.8:-1.8),y}));
+    }
+    s.units.update(tick);
+    for(const auto& u:units) {
+        assert(std::abs(u.velocity.x)>0);
+        assert(s.units.clearPath(u.position,u.position,unitStats(u.type).radius));
+    }
+
+    // The first pair starts outside soft contact. A later push brings it
+    // into contact for pass two. Keep the old index order across cells.
+    Scene chain;
+    for(double x:{32.,34.04,30.25}) assert(chain.units.spawn(T::HeavyZombie,{x,40}));
+    chain.units.update(tick);
+    assert(chain.units.all()[1].position.x>34.04);
+
+    // Two bosses advancing across a cell edge must both be pushed back.
+    Scene large;
+    auto left=large.units.spawn(T::BossZombie,{28.5,40});
+    auto right=large.units.spawn(T::BossZombie,{31.5,40});
+    assert(left && right);
+    large.units.move(left,{29,40});
+    large.units.move(right,{31,40});
+    large.units.update(1.);
+    assert(near(large.units.all()[0].position.x,29-config::maxPushStep));
+    assert(near(large.units.all()[1].position.x,31+config::maxPushStep));
+}
 void wallPressure() {
     Scene s;
     for (int y=33;y<45;++y) s.map.setTerrain({29,y},Terrain::Blocked);
@@ -291,4 +337,4 @@ void crowd() {
     }
 }
 }
-void testUnits() { wandering(); wanderPush(); trappedWanderer(); movement(); changes(); playerGates(); safeGateBatch(); separation(); wallPressure(); crowd(); }
+void testUnits() { wandering(); wanderPush(); trappedWanderer(); movement(); changes(); playerGates(); safeGateBatch(); separation(); localPush(); wallPressure(); crowd(); }

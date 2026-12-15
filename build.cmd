@@ -38,8 +38,11 @@ if /i "%~1"=="asan" (
     popd
     exit /b 0
 )
-cl %flags% /external:I"%sdk%\include" /external:W0 ..\Combat.cpp ..\FlowField.cpp ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\Game.cpp ..\main.cpp /Fe:LastFortress.exe /link /LIBPATH:"%sdk%\v143\x64\lib" allegro.lib allegro_primitives.lib allegro_font.lib user32.lib || exit /b 1
-for %%a in (allegro allegro_primitives allegro_font) do copy /y "%sdk%\v143\x64\bin\%%a-5.2.dll" . >nul || exit /b 1
+cl %flags% /external:I"%sdk%\include" /external:W0 ..\Combat.cpp ..\FlowField.cpp ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\Game.cpp ..\MachineGunTowerVisual.cpp ..\main.cpp /Fe:LastFortress.exe /link /LIBPATH:"%sdk%\v143\x64\lib" allegro.lib allegro_primitives.lib allegro_font.lib allegro_image.lib user32.lib || exit /b 1
+for %%a in (allegro allegro_primitives allegro_font allegro_image) do copy /y "%sdk%\v143\x64\bin\%%a-5.2.dll" . >nul || exit /b 1
+set "mg=Last_Fortress_MG_19_Assets"
+if not exist "assets\%mg%" mkdir "assets\%mg%" || exit /b 1
+copy /y "..\assets\%mg%\*.png" "assets\%mg%\" >nul || echo Warning: MG tower textures unavailable
 popd
 exit /b 0
 

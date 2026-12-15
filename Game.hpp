@@ -1,5 +1,6 @@
 #pragma once
 #include "Camera.hpp"
+#include "MachineGunTowerVisual.hpp"
 #include "Units.hpp"
 #include <set>
 #include "BuildingManager.hpp"
@@ -36,6 +37,8 @@ private:
     void drawUnitDebug() const;
     void drawTools() const;
     void releaseInput();
+    void syncViewport();
+    void toggleFullscreen();
     Map map;
     BuildingManager buildings{map};
     Units units{map,buildings};
@@ -48,6 +51,8 @@ private:
     std::unique_ptr<ALLEGRO_TIMER, decltype(&al_destroy_timer)> timer{nullptr, al_destroy_timer};
     std::unique_ptr<ALLEGRO_EVENT_QUEUE, decltype(&al_destroy_event_queue)> queue{nullptr, al_destroy_event_queue};
     std::unique_ptr<ALLEGRO_FONT, decltype(&al_destroy_font)> font{nullptr, al_destroy_font};
+    MachineGunTowerVisual mg;
+    bool showSprites=true;
     static constexpr int selectTool = 6;
     static constexpr int terrainTool = selectTool + 1;
     int tool = selectTool;

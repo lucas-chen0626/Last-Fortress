@@ -40,4 +40,5 @@ struct CombatEffect {
     double radius,time;
     enum Kind { Shot,Hit,Death,Blast } kind;
     AttackArea area{};
+    BuildingId mgTower=0; // Shot source or Hit/Death recipient, never a live pointer.
 };

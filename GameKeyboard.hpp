@@ -55,6 +55,7 @@ private:
         case VK_LSHIFT: return ALLEGRO_KEY_LSHIFT;
         case VK_RSHIFT: return ALLEGRO_KEY_RSHIFT;
         case VK_TAB: return ALLEGRO_KEY_TAB;
+        case VK_F11: return ALLEGRO_KEY_F11;
         case VK_ESCAPE: return ALLEGRO_KEY_ESCAPE;
         case VK_DELETE: return ALLEGRO_KEY_DELETE;
         case VK_LEFT: return ALLEGRO_KEY_LEFT;
