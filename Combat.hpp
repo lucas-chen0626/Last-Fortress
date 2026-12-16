@@ -35,10 +35,13 @@ struct AttackArea {
     bool intersects(const CombatBody& body) const;
     double halfAngle() const { return shape.angleDegrees*3.141592653589793/360.; }
 };
+enum class BuildingType;
 struct CombatEffect {
     Vec2 from,to;
     double radius,time;
     enum Kind { Shot,Hit,Death,Blast } kind;
     AttackArea area{};
-    BuildingId mgTower=0; // Shot source or Hit/Death recipient, never a live pointer.
+    BuildingId buildingId=0; // Shot/Blast source or Hit/Death recipient, survives cleanup.
+    BuildingType buildingType{};
+    bool railHit=false;
 };

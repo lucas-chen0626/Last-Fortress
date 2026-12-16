@@ -91,6 +91,13 @@ void towerPatterns() {
         assert(u[0].hp()==u[0].life.maximum-damage);
         assert(u[1].hp()==u[1].life.maximum-(t==B::MachineGunTower ? 0 : damage));
         assert(u[2].hp()==u[2].life.maximum && u[3].hp()==u[3].life.maximum);
+        int railHits=0;
+        for(const auto& e:s.units.effects()) {
+            railHits+=e.railHit;
+            if(e.kind==CombatEffect::Shot || e.kind==CombatEffect::Blast)
+                assert(e.buildingId==tower && e.buildingType==t && e.area.facing.y==1);
+        }
+        assert(railHits==(t==B::PiercingTower ? 2 : 0));
         int areas=0;
         for(auto& effect:s.units.effects()) if(effect.kind==CombatEffect::Blast) {
             ++areas;
@@ -111,16 +118,18 @@ void towerPatterns() {
         }
     }
 }
-void machineGunEvents() {
+void towerEvents() {
+    for(auto type:{B::MachineGunTower,B::CannonTower,B::FlameTower,B::PiercingTower})
     for(bool lethal:{false,true}) {
         World s;
-        auto id=s.buildings.place(B::MachineGunTower,{70,70});
+        auto id=s.buildings.place(type,{70,70});
         assert(id && s.units.spawn(U::HeavyZombie,{73,71},Team::Red));
         if(lethal) s.buildings.find(id)->life.current=1;
         s.tick();
         int shots=0,impacts=0;
-        for(const auto& e:s.units.effects()) if(e.mgTower) {
-            assert(e.mgTower==id);
+        for(const auto& e:s.units.effects()) if(e.buildingId) {
+            assert(e.buildingId==id && e.buildingType==type);
+            if(e.kind==CombatEffect::Blast) continue;
             if(e.kind==CombatEffect::Shot) {
                 ++shots;
                 assert(e.from.x==71 && e.to.x==73);
@@ -131,7 +140,7 @@ void machineGunEvents() {
             }
         }
         assert(shots==1 && impacts==1 && s.map.isWalkable({70,70})==lethal);
-        if(lethal) assert(!s.buildings.find(id) && s.units.place(B::MachineGunTower,{70,70}));
+        if(lethal) assert(!s.buildings.find(id) && s.units.place(type,{70,70}));
         s.tick();
         assert(s.units.firstNewEffect()==s.units.effects().size() || lethal);
     }
@@ -162,6 +171,7 @@ void electricTrap() {
         assert(e.kind!=CombatEffect::Shot);
         if(e.kind==CombatEffect::Blast) {
             ++pulses;
+            assert(e.buildingId==id && e.buildingType==B::ElectricTrap);
             assert(e.area.origin.x==70.5 && e.area.origin.y==70.5 && e.area.shape.radius==w.area.radius);
         }
     }
@@ -828,7 +838,7 @@ void pursuit() {
 }
 void testCombat() {
     playerWeapons(); playerShapes(); switchWhileBlocked(); for(auto o:{Order::Advance,Order::Attack,Order::Siege}) switchOnRoute(o);
-    shapeBoundaries(); directionalReach(); towerPatterns(); machineGunEvents(); electricTrap(); areaCombat(); productionTemplates();
+    shapeBoundaries(); directionalReach(); towerPatterns(); towerEvents(); electricTrap(); areaCombat(); productionTemplates();
     for(auto order:{Order::Move,Order::Advance,Order::Attack,Order::Siege}) resumeAfterCrowd(order);
     for(auto front:{U::baseunit1,U::baseunit2,U::baseunit3})
         for(auto rear:{U::baseunit1,U::baseunit2,U::baseunit3})

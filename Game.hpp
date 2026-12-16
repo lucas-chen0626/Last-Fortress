@@ -1,6 +1,6 @@
 #pragma once
 #include "Camera.hpp"
-#include "MachineGunTowerVisual.hpp"
+#include "BuildingVisual.hpp"
 #include "Units.hpp"
 #include <set>
 #include "BuildingManager.hpp"
@@ -21,7 +21,10 @@ private:
     void tick();
     void paint();
     void render();
-    int drawBuildings() const;
+    std::vector<RenderItem> renderItems;
+    int gatherItems();
+    void drawObjects() const;
+    void drawBuildingInfo(const Building&) const;
     Team team=Team::Blue;
     bool spawnWander=false;
     bool attackClick=false;
@@ -31,7 +34,7 @@ private:
     bool showFlow=false;
     UnitType debugType=UnitType::baseunit2;
     void drawFlow() const;
-    void drawUnits() const;
+    void drawUnitInfo() const;
     void finishSelection();
     bool shiftDown() const { return keys[ALLEGRO_KEY_LSHIFT] || keys[ALLEGRO_KEY_RSHIFT]; }
     void drawUnitDebug() const;
@@ -51,7 +54,7 @@ private:
     std::unique_ptr<ALLEGRO_TIMER, decltype(&al_destroy_timer)> timer{nullptr, al_destroy_timer};
     std::unique_ptr<ALLEGRO_EVENT_QUEUE, decltype(&al_destroy_event_queue)> queue{nullptr, al_destroy_event_queue};
     std::unique_ptr<ALLEGRO_FONT, decltype(&al_destroy_font)> font{nullptr, al_destroy_font};
-    MachineGunTowerVisual mg;
+    BuildingVisual art;
     bool showSprites=true;
     static constexpr int selectTool = 6;
     static constexpr int terrainTool = selectTool + 1;

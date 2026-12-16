@@ -4,6 +4,8 @@ namespace config {
 constexpr int columns = 96, rows = 96;
 constexpr int width = 1280, height = 720;
 constexpr double hz = 60;
+constexpr double groundYScale=.8; // Ground projection only. Upright sprites retain their aspect ratio.
+static_assert(groundYScale>0 && groundYScale<=1);
 constexpr int maxQueuedOrders = 32; // Per unit, excluding the active order.
 
 // Camera tuning: world units/second, screen pixels, and pixels/world unit.

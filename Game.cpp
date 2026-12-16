@@ -52,21 +52,22 @@ int toolAt(Vec2 p) {
 }
 void drawDamageArea(const Camera& camera,const AttackArea& area) {
     Vec2 p=camera.toScreen(area.origin);
-    double scale=camera.toScreen({area.origin.x+1,area.origin.y}).x-p.x;
+    double scale=camera.pixelsPerTile();
+    float ratio=float(camera.groundRatio());
     const auto& shape=area.shape;
     const auto color=al_map_rgb(255,156,38);
     float x=float(p.x), y=float(p.y), r=float(shape.radius*scale);
     if(shape.kind==AttackShape::Circle) {
-        al_draw_circle(x,y,r,color,2);
+        al_draw_ellipse(x,y,r,r*ratio,color,2);
     } else if(shape.kind==AttackShape::Sector) {
         double a=std::atan2(area.facing.y,area.facing.x), h=area.halfAngle();
-        al_draw_arc(x,y,r,float(a-h),float(2*h),color,2);
+        al_draw_elliptical_arc(x,y,r,r*ratio,float(a-h),float(2*h),color,2);
         for(double edge:{a-h,a+h})
-            al_draw_line(x,y,x+r*float(std::cos(edge)),y+r*float(std::sin(edge)),color,2);
+            al_draw_line(x,y,x+r*float(std::cos(edge)),y+r*ratio*float(std::sin(edge)),color,2);
     } else if(shape.kind==AttackShape::Line) {
         auto point=[&](double along,double across) {
             return Vec2{p.x+scale*(along*area.facing.x-across*area.facing.y),
-                        p.y+scale*(along*area.facing.y+across*area.facing.x)};
+                        p.y+scale*ratio*(along*area.facing.y+across*area.facing.x)};
         };
         double h=shape.width*.5;
         Vec2 corners[]={point(0,-h),point(shape.length,-h),point(shape.length,h),point(0,h)};
@@ -106,7 +107,7 @@ Game::Game() : camera({config::width,config::height},{double(map.width()),double
     }
     if (!display) throw std::runtime_error("Cannot create Allegro display");
     syncViewport();
-    mg.load();
+    art.load();
     font.reset(al_create_builtin_font());
     if (!font) throw std::runtime_error("Cannot create toolbar font");
     sampleStart = al_get_time();
@@ -361,7 +362,7 @@ void Game::tick() {
     for(const auto& u:units.all()) if(u.removed) selectedUnits.erase(u.id);
     units.cleanup();
     buildings.cleanup();
-    mg.update(units,buildings,map,1.0/config::hz);
+    art.update(units,buildings,map,1.0/config::hz);
     if (selected && !buildings.find(selected)) selected = 0;
     if (!focused || dragging || selectionStart) return;
     Vec2 dir{double(keys[ALLEGRO_KEY_RIGHT]-keys[ALLEGRO_KEY_LEFT]),
@@ -410,12 +411,12 @@ void Game::render() {
             al_draw_line(float(a.x),py,float(b.x),py,line,1);
         }
     }
-    if(showSprites) mg.drawDebris(camera,map);
-    int count = drawBuildings();
-    if (showFlow) drawFlow();
-    drawUnits();
+    int count=gatherItems();
+    drawObjects();
+    if(showSprites) art.drawEffects(camera,buildings,units);
+    if(showFlow) drawFlow();
     for(const auto& effect:units.effects()) {
-        if(showSprites && mg.ready() && effect.mgTower && effect.kind!=CombatEffect::Shot) continue;
+        if(showSprites && art.replacesMarker(effect)) continue;
         if(effect.kind==CombatEffect::Blast) {
             if(showAttacks) drawDamageArea(camera,effect.area);
             continue;
@@ -423,13 +424,14 @@ void Game::render() {
         if(!showAttacks && effect.kind==CombatEffect::Shot) continue;
         auto origin=camera.toScreen(effect.from),impact=camera.toScreen(effect.to);
         float x=float(impact.x),y=float(impact.y);
-        float radius=float(camera.toScreen({effect.to.x+effect.radius,effect.to.y}).x-impact.x);
+        float radius=float(camera.pixelsPerTile()*effect.radius);
         if(effect.kind==CombatEffect::Shot)
             al_draw_line(float(origin.x),float(origin.y),x,y,al_map_rgb(255,220,90),2);
-        else al_draw_circle(x,y,radius,
+        else al_draw_ellipse(x,y,radius,radius*float(camera.groundRatio()),
                effect.kind==CombatEffect::Death ? al_map_rgb(220,66,80) : al_map_rgb(255,245,230),2);
     }
-    if(showSprites) mg.drawEffects(camera,buildings);
+    for(const auto& item:renderItems) if(item.building) drawBuildingInfo(*item.building);
+    drawUnitInfo();
     drawTools();
     if(showDetails && !selectedUnits.empty()) drawUnitDebug();
     ++frameCount;
@@ -481,48 +483,79 @@ void Game::render() {
     al_flip_display();
 }
 
-int Game::drawBuildings() const {
-    // Occupancy is drawn above passability. Text is drawn last within each footprint.
-    const auto white = al_map_rgb(255,255,255);
-    int count = 0;
-    buildings.forEachAlive([&](const Building& building) {
+int Game::gatherItems() {
+    renderItems.clear();
+    int count=0;
+    buildings.forEachAlive([&](const Building& b) {
         ++count;
-        auto& area = building.footprint();
-        Cell start = area.anchor();
-        Vec2 tl = camera.toScreen({double(start.x),double(start.y)});
-        Vec2 br = camera.toScreen({double(start.x+area.size()),double(start.y+area.size())});
-        bool sprite=showSprites && mg.ready() && building.type()==B::MachineGunTower;
-        double top=tl.y;
-        if(sprite) {
-            // The head and flash can extend above the footprint.
-            double margin=2*(br.x-tl.x);
-            if(br.x+margin<=0 || br.y+margin<=0 || tl.x-margin>=camera.viewportSize().x || tl.y-margin>=camera.viewportSize().y) return;
-            top=mg.drawTower(camera,building);
-            if(showOccupancy) outline(tl,br,al_map_rgb(188,201,210),false);
-        } else {
-            if (br.x<=0 || br.y<=0 || tl.x>=camera.viewportSize().x || tl.y>=camera.viewportSize().y) return;
-            if (showOccupancy) fill(tl,br,al_map_rgb(104,109,117));
-        }
-        healthBar(float(tl.x),float(top),float(br.x-tl.x),building.hp()/building.maxHP(),building.team);
-        if (showNames) {
-            const char* name = buildingName(building.type());
-            if (building.type()==BuildingType::Gate) name = building.blocksMovement() ? "Shut" : "Open";
-            // At distant zoom a single glyph fits inside even a one-cell footprint.
-            char glyph[] = {name[0],0};
-            if (al_get_text_width(font.get(),name)>br.x-tl.x) name = glyph;
-            al_draw_text(font.get(),white,float((tl.x+br.x)/2),float(sprite ? top-10 : (tl.y+br.y-8)/2),ALLEGRO_ALIGN_CENTER,name);
-        }
-        if(showAttacks && isTower(building.type())) {
-            Vec2 p=camera.toScreen(area.center());
-            float x=float(p.x),y=float(p.y),r=float((br.x-tl.x)*.65);
-            float dx=float(building.facing.x),dy=float(building.facing.y);
-            auto cyan=al_map_rgb(98,242,255);
-            al_draw_line(x+dx*r*.35f,y+dy*r*.35f,x+dx*r,y+dy*r,cyan,2);
-            al_draw_filled_circle(x+dx*r,y+dy*r,3,cyan);
-        }
-        if (selected==building.id()) outline(tl,br,al_map_rgb(255,222,98),false);
+        const auto& area=b.footprint();
+        auto a=area.anchor();
+        auto p=camera.toScreen({double(a.x),double(a.y)});
+        double width=area.size()*camera.pixelsPerTile();
+        double margin=showSprites && art.ready(b.type()) ? 2*width : 0;
+        auto view=camera.viewportSize();
+        if(p.x+width+margin<=0 || p.y+width*camera.groundRatio()+margin<=0 ||
+           p.x-margin>=view.x || p.y-margin>=view.y) return;
+        auto kind=b.type()==B::ElectricTrap?RenderItem::Ground:RenderItem::Structure;
+        renderItems.push_back({buildingDepth(area,art.depthOffset(b.type())),kind,b.id(),&b});
     });
+    for(const auto& u:units.all()) if(!u.removed)
+        renderItems.push_back({u.position.y,RenderItem::Actor,u.id,nullptr,&u});
+    if(showSprites) art.gather(renderItems,map);
+    std::sort(renderItems.begin(),renderItems.end());
     return count;
+}
+
+void Game::drawObjects() const {
+    for(const auto& item:renderItems) {
+        if(item.building) {
+            const auto& b=*item.building;
+            if(showSprites && art.ready(b.type())) art.drawTower(camera,b);
+            else if(showOccupancy) {
+                auto a=b.footprint().anchor();
+                double side=b.footprint().size();
+                fill(camera.toScreen({double(a.x),double(a.y)}),camera.toScreen({a.x+side,a.y+side}),al_map_rgb(104,109,117));
+            }
+        } else if(item.unit) {
+            if(!showBodies) continue;
+            const auto& u=*item.unit;
+            auto p=camera.toScreen(u.position);
+            double r=unitStats(u.type).radius;
+            Vec2 tip=camera.toScreen({u.position.x+r*u.facing.x,u.position.y+r*u.facing.y});
+            float rx=float(r*camera.pixelsPerTile());
+            al_draw_filled_ellipse(float(p.x),float(p.y),rx,rx*float(camera.groundRatio()),factionColor(u.team));
+            al_draw_line(float(p.x),float(p.y),float(tip.x),float(tip.y),al_map_rgb(120,230,248),2);
+        } else art.drawItem(camera,item);
+    }
+}
+
+void Game::drawBuildingInfo(const Building& building) const {
+    const auto white=al_map_rgb(255,255,255);
+    const auto& area=building.footprint();
+    Cell start=area.anchor();
+    Vec2 tl=camera.toScreen({double(start.x),double(start.y)});
+    Vec2 br=camera.toScreen({double(start.x+area.size()),double(start.y+area.size())});
+    bool sprite=showSprites && art.ready(building.type());
+    double top=sprite?art.barTop(camera,building):tl.y;
+    if(sprite && showOccupancy) outline(tl,br,al_map_rgb(188,201,210),false);
+    healthBar(float(tl.x),float(top),float(br.x-tl.x),building.hp()/building.maxHP(),building.team);
+    if (showNames) {
+        const char* name = buildingName(building.type());
+        if (building.type()==BuildingType::Gate) name = building.blocksMovement() ? "Shut" : "Open";
+        // At distant zoom a single glyph fits inside even a one-cell footprint.
+        char glyph[] = {name[0],0};
+        if (al_get_text_width(font.get(),name)>br.x-tl.x) name = glyph;
+        al_draw_text(font.get(),white,float((tl.x+br.x)/2),float(sprite ? top-10 : (tl.y+br.y-8)/2),ALLEGRO_ALIGN_CENTER,name);
+    }
+    if(showAttacks && isTower(building.type())) {
+        Vec2 p=camera.toScreen(area.center());
+        float x=float(p.x),y=float(p.y),r=float((br.x-tl.x)*.65);
+        float dx=float(building.facing.x),dy=float(building.facing.y*camera.groundRatio());
+        auto cyan=al_map_rgb(98,242,255);
+        al_draw_line(x+dx*r*.35f,y+dy*r*.35f,x+dx*r,y+dy*r,cyan,2);
+        al_draw_filled_circle(x+dx*r,y+dy*r,3,cyan);
+    }
+    if (selected==building.id()) outline(tl,br,al_map_rgb(255,222,98),false);
 }
 
 void Game::drawTools() const {
@@ -532,6 +565,7 @@ void Game::drawTools() const {
         if (map.isInside(anchor)) {
             auto type = tools[tool].building;
             int side = buildingTemplate(type).size;
+            if(showSprites && art.ready(type)) art.drawPreview(camera,type,Footprint(anchor,side).center());
             auto color = units.canPlace(type,anchor) ? al_map_rgb(184,255,173) : al_map_rgb(255,85,80);
             outline(camera.toScreen({double(anchor.x),double(anchor.y)}),
                     camera.toScreen({double(anchor.x+side),double(anchor.y+side)}),color,true);
@@ -540,7 +574,7 @@ void Game::drawTools() const {
     al_draw_text(font.get(),white,panelX,helpY+2,0,
                  "Tab: team   A + LMB: attack-move   F: strategic targets   T: stop");
     al_draw_text(font.get(),white,panelX,helpY+14,0,
-                 "Shift: select / queue move   I: orders   H: range   D: stats   B: attacks   M: MG art");
+                 "Shift: select / queue move   I: orders   H: range   D: stats   B: attacks   M: building art");
     al_draw_text(font.get(),white,panelX,helpY+26,0,
                  "Player: 1/2/3 weapon   Z open / C close   R: toggle selected gate");
     if(rejected && !commandError.empty())
@@ -610,7 +644,7 @@ void Game::drawFlow() const {
     const auto& field=route->field;
     if (!field.goal || navigation.revision!=map.walkRevision()) return;
     const auto arrows=al_map_rgb(114,238,245);
-    double step=camera.toScreen({config::navSpacing,0}).x-camera.toScreen({0,0}).x;
+    double step=camera.pixelsPerTile()*config::navSpacing;
     int stride=std::max(1,int(std::ceil(14/step)));
     for (int y=0;y<navigation.rows;y+=stride) for (int x=0;x<navigation.columns;x+=stride) {
         int i=navigation.index(x,y);
@@ -639,29 +673,28 @@ void Game::drawFlow() const {
     else for(const auto& goal:route->goals) mark(goal.center);
 }
 
-void Game::drawUnits() const {
+void Game::drawUnitInfo() const {
     auto hero=units.player(team);
     const auto gold=al_map_rgb(255,216,90), cyan=al_map_rgb(120,230,248);
-    const double scale=camera.toScreen({1,0}).x-camera.toScreen({0,0}).x;
+    const double scale=camera.pixelsPerTile();
+    const float ratio=float(camera.groundRatio());
     for (const auto& u:units.all()) {
         if (u.removed) continue;
         auto& stats=unitStats(u.type);
         Vec2 p=camera.toScreen(u.position);
         float x=float(p.x),y=float(p.y),r=float(stats.radius*scale);
-        if (showBodies) {
-            al_draw_filled_circle(x,y,r,factionColor(u.team));
-            al_draw_line(x,y,x+float(u.facing.x)*r,y+float(u.facing.y)*r,cyan,2);
-        }
-        healthBar(x-r,y-r-5,2*r,u.hp()/stats.maxHP,u.team);
+        healthBar(x-r,y-r*ratio-5,2*r,u.hp()/stats.maxHP,u.team);
         if (showRadii) {
-            al_draw_circle(x,y,r,cyan,1);
-            al_draw_circle(x,y,float(stats.separation*scale),al_map_rgb(226,130,212),1);
+            al_draw_ellipse(x,y,r,r*ratio,cyan,1);
+            al_draw_ellipse(x,y,float(stats.separation*scale),float(stats.separation*scale*ratio),al_map_rgb(226,130,212),1);
         }
         bool selectedUnit=selectedUnits.count(u.id)!=0;
-        if(showAttackRange && (selectedUnit || &u==hero))
-            al_draw_circle(x,y,float((stats.radius+u.currentWeapon().range)*scale),al_map_rgb(255,159,94),1);
+        if(showAttackRange && (selectedUnit || &u==hero)) {
+            float range=float((stats.radius+u.currentWeapon().range)*scale);
+            al_draw_ellipse(x,y,range,range*ratio,al_map_rgb(255,159,94),1);
+        }
         if(selectedUnit) {
-            al_draw_circle(x,y,r+2,gold,2);
+            al_draw_ellipse(x,y,r+2,r*ratio+2,gold,2);
             if(showGoals && u.route) {
                 Vec2 from=p;
                 auto segment=[&](Vec2 world,ALLEGRO_COLOR color) {
@@ -679,7 +712,7 @@ void Game::drawUnits() const {
                     segment(next.destination,next.order==Order::Advance ? al_map_rgb(255,108,66) : cyan);
             }
         }
-        if (showNames) al_draw_textf(font.get(),cyan,x,y-r-10,ALLEGRO_ALIGN_CENTER,
+        if (showNames) al_draw_textf(font.get(),cyan,x,y-r*ratio-10,ALLEGRO_ALIGN_CENTER,
                                     "%s%s #%llu",u.wander ? "[W] " : "",stats.name,static_cast<unsigned long long>(u.id));
     }
     if (selectionStart) {

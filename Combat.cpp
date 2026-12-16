@@ -303,20 +303,28 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
     for(auto& v:visuals) v.time-=dt;
     visuals.erase(std::remove_if(visuals.begin(),visuals.end(),[](const auto& v){return v.time<=0;}),visuals.end());
     newEffectIndex=visuals.size();
-    struct Hit { TargetId target; double raw; Vec2 center; Team attacker; Vec2 source; };
+    struct Hit { TargetId target; double raw; Vec2 center; Team attacker; Vec2 source; bool rail=false; };
     std::vector<Hit> hits;
+    auto tagBuilding=[&](const CombatBody& source) {
+        if(source.key.building) {
+            visuals.back().buildingId=source.key.id;
+            visuals.back().buildingType=buildings.find(source.key.id)->type();
+        }
+    };
     auto blast=[&](const CombatBody& source,const Weapon& w,const AttackArea& area) {
         const auto before=hits.size();
+        bool rail=source.key.building && buildings.find(source.key.id)->type()==BuildingType::PiercingTower;
         for(const auto& b:scene) if(b.team!=source.team && area.intersects(b))
-            hits.push_back({b.key,w.damage,b.center,source.team,source.center});
+            hits.push_back({b.key,w.damage,b.center,source.team,source.center,rail});
         if(hits.size()==before) return false;
         visuals.push_back({area.origin,area.origin,w.area.radius,.32,CombatEffect::Blast,area});
+        tagBuilding(source);
         return true;
     };
     auto fire=[&](const CombatBody& source,const CombatBody& victim,const Weapon& w,Vec2 facing) {
         visuals.push_back({source.center,victim.center,0,.12,CombatEffect::Shot});
-        if(source.key.building && buildings.find(source.key.id)->type()==BuildingType::MachineGunTower)
-            visuals.back().mgTower=source.key.id;
+        tagBuilding(source);
+        visuals.back().area.facing=facing;
         if(w.area.kind==AttackShape::Single) {
             hits.push_back({victim.key,w.damage,victim.center,source.team,source.center});
             return;
@@ -390,8 +398,10 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
         if(!life || !life->damage(hit.raw)) continue;
         bool died=life->current<=0;
         visuals.push_back({hit.center,hit.center,died?.7:.22,died?.3:.12,died?CombatEffect::Death:CombatEffect::Hit});
-        if(building && building->type()==BuildingType::MachineGunTower) {
-            visuals.back().mgTower=building->id();
+        visuals.back().railHit=hit.rail;
+        if(building) {
+            visuals.back().buildingId=building->id();
+            visuals.back().buildingType=building->type();
             visuals.back().from=hit.source;
         }
         anyDeath|=died;

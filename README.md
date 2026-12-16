@@ -24,7 +24,7 @@ C++ / Allegro RTS survival game — Final Project
 | Shift＋右鍵地面 | 追加移動點。待機單位立即起步，已有指令的單位等目前指令結束再走。 |
 | Shift＋A → 左鍵地面 | 按住 Shift 到點地面時，追加 A-move。途中接戰會保留這一段，戰鬥結束後繼續往原目的地走。 |
 | I | 切換選取單位的指令線（預設開）。金線為目前的地點或指定目標，待執行的 Move 用青線，A-move 用橘紅線。 |
-| M | 切換機槍塔 PNG（預設開啟）與原始幾何顯示。W 切換占地，Q 切換名稱，B 控制 Debug 線條，不會關掉 PNG 特效。 |
+| M | 切換四座塔與電擊陷阱 PNG（預設開啟）與原始幾何顯示。W 切換占地，Q 切換名稱，B 控制 Debug 線條，不會關掉 PNG 特效。 |
 | B | 切換砲塔朝向、攻擊連線和傷害區域（預設開）。 |
 | H | 切換本方 Player 與所選單位的橘色攻擊圈（預設關）。半徑是自身碰撞半徑加實際武器射程，敵人外緣碰到圈即進入射程。 |
 | D | 切換右上角武器與單位屬性（預設開）。混選時優先顯示目前流場體型的第一隻，按 [ 輪換體型。 |
@@ -135,25 +135,27 @@ Boss 的流場終點為 1.10 格、實際射程為 1.25 格。其餘近戰的流
 
 在 [Balance.hpp](Balance.hpp) 搜尋 `// Electric Trap`。武器欄 `{20,0,1.0,DamageShape::circle(1.5)}` 依序是傷害、未使用的索敵射程（保持 0）、冷卻秒數和圓形半徑（格）。按 B 開啟攻擊顯示，觸發時會從陷阱中心顯示橘圈 0.32 秒，範圍與傷害判定相同。
 
-### 機槍塔素材測試
+### 建築素材與預覽
 
-執行 `build.cmd` 會把 [19 張原圖](assets/Last_Fortress_MG_19_Assets) 複製到執行檔旁的 `assets/Last_Fortress_MG_19_Assets/`，並部署 Allegro Image DLL。遊戲啟動時一次載入，任一張遺失或尺寸不符會在終端顯示檔名，整座塔回退到幾何圖形。修改 PNG 後請重新建置並啟動。manifest 僅供校對，遊戲不解析 JSON。
+地面預設 Y 比例為 0.8，塔身圖片維持等比。[四種視角比較、錨點與排序規則](docs/Projection.md) 包含實際截圖與效能量測。
 
-在空地放置藍方 MG Tower，按 Tab 後在不同方向放一隻紅方 Heavy。先按 B、Q、W 關掉方向線、名稱與占地，觀察轉向與射擊，再開 W 比對 2×2 占地。讓 Heavy 貼近塔身測試受擊。90 HP 仍顯示正常塔身，低於 90 HP 切換受損圖。戰鬥摧毀時立即釋放占地，原地重建會蓋掉殘骸。Sandbox 手動刪除不產生戰鬥殘骸。
+執行 `build.cmd` 後啟動 `build\LastFortress.exe`。建置時會將五組 PNG 複製到執行檔旁的 assets 資料夾。遊戲只在啟動時載入使用中的圖片，保留 cannon_shell.png 供後續測試。單組缺圖或尺寸不符時，該組回退至幾何圖形並在終端提示。共用受擊火花來自機槍塔素材。manifest 僅供校對。
 
-在 [MachineGunTowerVisual.cpp](MachineGunTowerVisual.cpp) 頂端調整。圖片座標原點在左上，向右、向下為正。
+選擇 MG Tower、Cannon、Flame、Piercing 或 Elec Trap，游標移到地圖即可看半透明預覽與綠紅合法性框。放置後按 Tab 切換陣營，從不同方向生成 Heavy。按 B、Q、W 分別切換攻擊幾何、名稱與占地，按 M 比較圖片與幾何。Debug 傷害區域以實際戰鬥資料繪製。
 
-| 參數 | 預設值 | 用途 |
-|---|---|---|
-| `canvas`、`baseWidth`、`visualScale` | 256、136 px、1.0 | 塔座寬對齊建築占地，預設每格 32 px 時完整畫布寬約 120.47 px |
-| `anchor`、`offset` | (128,209) px、(0,−0.28) 格 | 將錨點對齊占地下緣中央再向上移 0.28 格，讓底部可見像素貼齊占地 |
-| `barY`、`damagedThreshold` | −39 px、0.5 | 血條位置參考線及受損血量比例 |
-| `muzzle`、`pivot` | 16 對槍口座標、(128,128) px | 前八對正常，後八對受損，各自從北順時針。兩管同時顯示槍火，每次攻擊仍只結算一次單體傷害 |
-| `hitCenter`、`hitOffset` | (128,133) px、43 px | 從塔身向攻擊來源偏移火花，僅為視覺近似 |
-| `flashScale`、`flashWidth`、`sparkScale` | 0.78、0.42、1.0 | 單管槍火長度、寬度與受擊火花倍率 |
-| `fireSeconds`、`hitSeconds`、`hitInterval`、`debrisSeconds` | 0.08、0.12、0.05、3 秒 | 槍火、受擊、同塔受擊特效最短間隔、殘骸壽命 |
+[BuildingVisualConfig.hpp](BuildingVisualConfig.hpp) 集中管理美術參數。圖片座標原點在左上，向右、向下為正。改完重新建置。
 
-本次沿用建築先畫、單位後畫的順序。塔身超出占地的部分尚未依地面 Y 座標處理前後遮擋。
+| 參數 | 調整方式 |
+|---|---|
+| `bodies` | 每組設定資料夾、檔名前綴、對齊占地的底座寬度（px，越大圖越小）、地面錨點（px）、相對占地下緣中心的偏移（格）及血條參考 Y（px） |
+| `damagedThreshold`、`previewOpacity`、`debrisSeconds` | HP 低於 50% 顯示受損圖，預覽不透明度 55%，戰鬥殘骸保留 3 秒。原地重建會蓋掉殘骸，手動拆除不留殘骸 |
+| 各塔 `Tips` | 砲口像素從北順時針排列。MG 有雙管及受損版，兩管共用一次傷害 |
+| `cannonSeconds`、`explosionSwitch`、`explosionSeconds` | 砲口亮 0.09 秒，目標中心立即爆炸，0.10 秒切換第二張，0.30 秒結束 |
+| `flameSeconds`、`flameFrame`、`flameOpacity` | 火焰每 0.08 秒換圖，持續 0.35 秒，不透明度 65%。朝北時先畫火焰再畫塔身 |
+| `beamBright`、`beamSeconds`、`railHitSize` | 強光 0.07 秒，含衰減共 0.19 秒，命中火花畫布寬 1.25 格 |
+| `startSeconds`、`peakSeconds`、`decaySeconds` | 陷阱每次觸發一組放電，三幀依序持續 0.08、0.10、0.14 秒 |
+
+塔身取最近八方向，特效期間保留開火方向。光束與火焰從圖片砲口連到實際攻擊中軸終點，視覺輪廓和地面判定可能略有偏移。砲塔與單位共用地面深度排序。所有傷害仍在開火 Tick 結算，特效不參與碰撞或導航。
 
 ### 四種即時攻擊形狀
 

@@ -1,4 +1,5 @@
 ﻿#include "Camera.hpp"
+#include "RenderItem.hpp"
 #include "BuildingManager.hpp"
 #include <limits>
 #include <set>
@@ -156,6 +157,38 @@ int main() {
     assert(!std::getline(data,row));
 
     Vec2 bounds{double(map.width()),double(map.height())};
+    for(double ratio:{1.,.9,.8,.7}) {
+        Camera view({1280,720},bounds,ratio);
+        auto delta=view.projectDelta({1,1});
+        assert(close(delta.x,config::initialScale) && close(delta.y,config::initialScale*ratio));
+        SpritePlacement sprite(view,{10,20},{128,209},2,136);
+        auto foot=sprite.screen({128,209}),tip=sprite.screen({196,141});
+        assert(close(foot.x,10*delta.x) && close(foot.y,20*delta.y));
+        assert(close(tip.x-foot.x,delta.x) && close(foot.y-tip.y,delta.x));
+        view.drag({300,240});
+        Vec2 cursor{615,343};
+        auto ground=view.toWorld(cursor);
+        view.zoom(cursor,1.5);
+        assert(close(view.toScreen(ground).x,cursor.x) && close(view.toScreen(ground).y,cursor.y));
+        view.drag({35,23});
+        assert(close(view.toScreen(ground).x,cursor.x-35) && close(view.toScreen(ground).y,cursor.y-23));
+        auto center=view.toWorld({640,360});
+        view.resize({1920,1080});
+        assert(close(view.toScreen(center).x,960) && close(view.toScreen(center).y,540));
+        view.drag({100000,100000});
+        auto edge=view.toWorld({1920,1080});
+        assert(close(edge.x,bounds.x) && close(edge.y,bounds.y));
+        view.zoom(cursor,.001);
+        assert(close(view.toScreen({48,48}).y,540));
+    }
+    assert(buildingDepth(Footprint({5,7},1))==7.5);
+    assert(buildingDepth(Footprint({5,7},2))==8.5);
+    assert(buildingDepth(Footprint({5,7},3),-.25)==9.25);
+    std::vector<RenderItem> items={{8.5,RenderItem::Actor,2},{7,RenderItem::Actor,4},
+        {8.5,RenderItem::Structure,3},{8.5,RenderItem::Actor,1},{50,RenderItem::Ground,5}};
+    std::sort(items.begin(),items.end());
+    assert(items[0].id==5 && items[1].id==4 && items[2].id==3 && items[3].id==1 && items[4].id==2);
+
     Camera dragCamera({320,240},bounds);
     for (double zoomFactor : {1., 2.}) {
         dragCamera.zoom({0,0},zoomFactor);
@@ -205,10 +238,9 @@ int main() {
         assert(c.x==14 && c.y==31);
     }
     camera.move({1,1},100);
-    // At minimum zoom the 96-tile map fits horizontally,
-    // but its height exceeds the visible 90 tiles.
+    // Center the map on axes that fit. Otherwise clamp to the far edge.
     Vec2 center=camera.toScreen({bounds.x/2,bounds.y/2});
-    assert(close(center.x,640) && close(center.y,std::min(360.,720-bounds.y*config::minScale/2)));
+    assert(close(center.x,640) && close(center.y,std::min(360.,720-bounds.y*config::minScale*config::groundYScale/2)));
     camera.zoom(anchor,100);
     for (int x : {-1,1}) for (int y : {-1,1}) {
         camera.move({double(x),double(y)},100);
