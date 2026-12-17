@@ -104,7 +104,7 @@ public:
     void update(double dt);
     void cleanup();
     bool clearPath(Vec2 from, Vec2 to, double radius) const;
-    bool canPlace(BuildingType type, Cell anchor) const;
+    bool canPlace(BuildingType type, Cell anchor,Team team=Team::Blue) const;
     bool place(BuildingType type, Cell anchor,Team team=Team::Blue);
     bool toggleGate(BuildingId id);
     enum class GateResult { Done, NoPlayer, Blocked };

@@ -6,7 +6,7 @@ struct Unit;
 
 // Non-owning references live only from gathering to drawing in the same frame.
 struct RenderItem {
-    enum Kind { Ground, Wreck, Structure, Actor, Explosion };
+    enum Kind { Ground, Impact, Corpse, Ruin, Wreck, LinkEW, LinkNS, Structure, Actor, Explosion };
     double depth;
     Kind kind;
     std::uint64_t id;
@@ -14,7 +14,7 @@ struct RenderItem {
     const Unit* unit=nullptr;
 
     bool operator<(const RenderItem& other) const {
-        bool raised=kind!=Ground, otherRaised=other.kind!=Ground;
+        bool raised=kind>Corpse, otherRaised=other.kind>Corpse;
         return std::tie(raised,depth,kind,id)<std::tie(otherRaised,other.depth,other.kind,other.id);
     }
 };

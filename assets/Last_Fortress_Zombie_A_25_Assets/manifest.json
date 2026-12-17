@@ -1,0 +1,295 @@
+{
+  "name": "Zombie A / Basic infected",
+  "source": "zombie_civilian_25_frame_sprite_sheet.png",
+  "sprite_count": 25,
+  "canvas_px": [
+    160,
+    160
+  ],
+  "ground_anchor_px": [
+    80,
+    132
+  ],
+  "reference_tile_px": 96,
+  "facing_convention": "N=screen up (back), E=right, S=down (front), W=left",
+  "directions": [
+    "N",
+    "NE",
+    "E",
+    "SE",
+    "S",
+    "SW",
+    "W",
+    "NW"
+  ],
+  "state_frames": {
+    "walk": 2,
+    "idle": "reuse walk frame 01",
+    "attack": 1,
+    "dead": 1
+  },
+  "animation_suggestions": {
+    "normal_walk_frame_ms": 200,
+    "fast_walk_frame_ms": 110,
+    "attack_visual_ms": 120,
+    "dead": "static"
+  },
+  "notes": [
+    "Ground anchors are manually estimated from feet, or corpse center for death.",
+    "Per-direction scaling is based on both walk frames; attack uses the same scale.",
+    "W and NW, NE and E remain visually similar in the source.",
+    "No separate idle or hurt sprites. No Allegro runtime test."
+  ],
+  "assets": [
+    {
+      "file": "zombie_a_walk_n_01.png",
+      "source_cell": 1,
+      "direction": "N",
+      "scale": 0.48598,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_walk_ne_01.png",
+      "source_cell": 2,
+      "direction": "NE",
+      "scale": 0.49057,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_walk_e_01.png",
+      "source_cell": 3,
+      "direction": "E",
+      "scale": 0.53197,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_walk_se_01.png",
+      "source_cell": 4,
+      "direction": "SE",
+      "scale": 0.52393,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_walk_s_01.png",
+      "source_cell": 5,
+      "direction": "S",
+      "scale": 0.49173,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_walk_sw_01.png",
+      "source_cell": 6,
+      "direction": "SW",
+      "scale": 0.53747,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_walk_w_01.png",
+      "source_cell": 7,
+      "direction": "W",
+      "scale": 0.53333,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_walk_nw_01.png",
+      "source_cell": 8,
+      "direction": "NW",
+      "scale": 0.50856,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_walk_n_02.png",
+      "source_cell": 9,
+      "direction": "N",
+      "scale": 0.48598,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_walk_ne_02.png",
+      "source_cell": 10,
+      "direction": "NE",
+      "scale": 0.49057,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_walk_e_02.png",
+      "source_cell": 11,
+      "direction": "E",
+      "scale": 0.53197,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_walk_se_02.png",
+      "source_cell": 12,
+      "direction": "SE",
+      "scale": 0.52393,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_walk_s_02.png",
+      "source_cell": 13,
+      "direction": "S",
+      "scale": 0.49173,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_walk_sw_02.png",
+      "source_cell": 14,
+      "direction": "SW",
+      "scale": 0.53747,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_walk_w_02.png",
+      "source_cell": 15,
+      "direction": "W",
+      "scale": 0.53333,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_walk_nw_02.png",
+      "source_cell": 16,
+      "direction": "NW",
+      "scale": 0.50856,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_attack_n.png",
+      "source_cell": 17,
+      "direction": "N",
+      "scale": 0.48598,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_attack_ne.png",
+      "source_cell": 18,
+      "direction": "NE",
+      "scale": 0.49057,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_attack_e.png",
+      "source_cell": 19,
+      "direction": "E",
+      "scale": 0.53197,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_attack_se.png",
+      "source_cell": 20,
+      "direction": "SE",
+      "scale": 0.52393,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_attack_s.png",
+      "source_cell": 21,
+      "direction": "S",
+      "scale": 0.49173,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_attack_sw.png",
+      "source_cell": 22,
+      "direction": "SW",
+      "scale": 0.53747,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_attack_w.png",
+      "source_cell": 23,
+      "direction": "W",
+      "scale": 0.53333,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_attack_nw.png",
+      "source_cell": 24,
+      "direction": "NW",
+      "scale": 0.50856,
+      "anchor_px": [
+        80,
+        132
+      ]
+    },
+    {
+      "file": "zombie_a_dead.png",
+      "source_cell": 25,
+      "direction": "shared",
+      "scale": 0.51294,
+      "anchor_px": [
+        80,
+        132
+      ]
+    }
+  ]
+}

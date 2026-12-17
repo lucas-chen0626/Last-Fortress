@@ -379,13 +379,13 @@ std::optional<Units::Plan> Units::planChange(Cell anchor,int side,bool displace)
 void Units::apply(const Plan& plan) {
     for (const auto& shift:plan) units[shift.index].displaceTo(shift.point);
 }
-bool Units::canPlace(BuildingType t,Cell a) const {
-    if (!buildings.canPlace(t,a)) return false;
+bool Units::canPlace(BuildingType t,Cell a,Team team) const {
+    if (!buildings.canPlace(t,a) || (isGate(t) && !buildings.hasGateSupports(a,team))) return false;
     const auto& info=buildingTemplate(t);
     return planChange(a,info.size,info.blocksMovement).has_value();
 }
 bool Units::place(BuildingType t,Cell a,Team team) {
-    if (!buildings.canPlace(t,a)) return false;
+    if (!buildings.canPlace(t,a) || (isGate(t) && !buildings.hasGateSupports(a,team))) return false;
     const auto& info=buildingTemplate(t);
     auto plan=planChange(a,info.size,info.blocksMovement);
     if (!plan || !buildings.place(t,a,team)) return false;
@@ -408,7 +408,7 @@ Units::GateResult Units::setPlayerGates(Team team,bool open) {
                             hero->position,hero->facing,{}};
     auto result=GateResult::Done;
     buildings.forEachAlive([&](const Building& gate) {
-        if(gate.type()!=BuildingType::Gate || gate.team!=team || gate.blocksMovement()!=open) return;
+        if(!isGate(gate.type()) || gate.team!=team || gate.blocksMovement()!=open) return;
         const auto& area=gate.footprint();
         CombatBody body{{true,gate.id()},team,area.center(),area.size()*.5,false,-1};
         if(sector.intersects(body) && !toggleGate(gate.id())) result=GateResult::Blocked;
@@ -417,7 +417,7 @@ Units::GateResult Units::setPlayerGates(Team team,bool open) {
 }
 bool Units::toggleGate(BuildingId id) {
     auto b=buildings.find(id);
-    if (!b || b->type()!=BuildingType::Gate) return false;
+    if (!b || !isGate(b->type())) return false;
     auto a=b->footprint().anchor();
     if (b->blocksMovement()) {
         // Opening is unconditional. Nearby units may receive one small outward nudge.

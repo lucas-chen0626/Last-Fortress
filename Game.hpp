@@ -1,6 +1,8 @@
 #pragma once
 #include "Camera.hpp"
+#include "BuildKeys.hpp"
 #include "BuildingVisual.hpp"
+#include "FieldVisual.hpp"
 #include "Units.hpp"
 #include <set>
 #include "BuildingManager.hpp"
@@ -20,6 +22,13 @@ private:
     void handle(const ALLEGRO_EVENT& event);
     void tick();
     void paint();
+    void cancelBuild();
+    bool buildKey(int key);
+    BuildingType buildType() const;
+    bool placeBuilding(BuildingType type,Cell cell);
+    int buildMenu=0; // Build prefix or demolition key, 0 when closed.
+    bool woodTool=false,wallStroke=false;
+    const buildKeys::Choice* quickBuild=nullptr;
     void render();
     std::vector<RenderItem> renderItems;
     int gatherItems();
@@ -55,7 +64,8 @@ private:
     std::unique_ptr<ALLEGRO_EVENT_QUEUE, decltype(&al_destroy_event_queue)> queue{nullptr, al_destroy_event_queue};
     std::unique_ptr<ALLEGRO_FONT, decltype(&al_destroy_font)> font{nullptr, al_destroy_font};
     BuildingVisual art;
-    bool showSprites=true;
+    FieldVisual fieldArtView;
+    bool showSprites=true, showBars=true;
     static constexpr int selectTool = 6;
     static constexpr int terrainTool = selectTool + 1;
     int tool = selectTool;

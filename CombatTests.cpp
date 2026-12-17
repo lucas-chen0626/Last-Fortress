@@ -319,7 +319,8 @@ void rewards() {
 void splash() {
     World s;
     auto tower=s.buildings.place(B::CannonTower,{34,39});
-    assert(s.units.place(B::Base,{39,39},Team::Red));
+    // A 1.7-tile blast can graze neighbors of a 3x3 target.
+    assert(s.units.place(B::Size3,{39,39},Team::Red));
     auto base=s.map.buildingAt({39,39});
     auto rim=s.units.spawn(U::HeavyZombie,{43,40.5},Team::Red);
     auto friendly=s.units.spawn(U::baseunit1,{40.5,42.45});
@@ -328,12 +329,26 @@ void splash() {
     assert(s.units.moveGroup({friendly},{40,47}));
     const auto& gun=buildingTemplate(B::CannonTower).weapon;
     s.tick();
-    assert(s.buildings.find(base)->hp()==450-(gun.damage-3));
+    assert(s.buildings.find(base)->hp()==300-gun.damage);
     assert(s.units.all()[0].hp()==250-(gun.damage-3) && s.units.all()[1].hp()==45 && s.units.all()[2].hp()==45);
     bool ring=false;
     for(const auto& e:s.units.effects()) if(e.kind==CombatEffect::Blast)
         ring=e.to.x==40.5 && e.to.y==40.5 && e.radius==gun.area.radius;
     assert(ring);
+
+    // The same blast stays entirely inside a 4x4 Base.
+    World fort;
+    assert(fort.buildings.place(B::CannonTower,{34,39}));
+    auto id=fort.buildings.place(B::Base,{39,39},Team::Red);
+    assert(id && fort.units.spawn(U::HeavyZombie,{43.875,41},Team::Red));
+    fort.tick();
+    auto b=fort.buildings.find(id);
+    assert(b->hp()==b->maxHP()-(gun.damage-b->life.armor));
+    assert(fort.units.all()[0].hp()==250);
+    bool centered=false;
+    for(const auto& e:fort.units.effects()) if(e.kind==CombatEffect::Blast)
+        centered=e.to.x==41 && e.to.y==41 && e.radius==gun.area.radius;
+    assert(centered);
 }
 void barrier(World& s,bool opening) {
     for(int y=0;y<s.map.height();++y) if(y!=40 && !(opening && y==42))
@@ -475,7 +490,7 @@ void weightedOracle() {
         assert(i==(cost==0 ? other : goal));
     }
     assert(s.buildings.remove(s.map.buildingAt({40,40}))); s.buildings.cleanup(); s.tick(); verify();
-    assert(s.units.place(B::Gate,{40,40},Team::Blue)); s.tick(); verify();
+    assert(s.buildings.place(B::Gate,{40,40},Team::Blue)); s.tick(); verify();
     assert(s.units.toggleGate(s.map.buildingAt({40,40}))); s.tick(); verify();
 }
 void passBesideWall() {
@@ -489,8 +504,8 @@ void passBesideWall() {
 }
 void breachFromWallContact(U frontType,U rearType) {
     World s;
-    auto base=s.buildings.place(B::Base,{30,30},Team::Red);
-    for(int y=30;y<=32;++y) assert(s.buildings.place(B::Size1,{33,y},Team::Red));
+    auto base=s.buildings.place(B::Base,{29,30},Team::Red);
+    for(int y=30;y<=33;++y) assert(s.buildings.place(B::Size1,{33,y},Team::Red));
     auto wall=s.map.buildingAt({33,31});
     double radius=unitStats(frontType).radius;
     double frontX=34+radius;
@@ -517,10 +532,11 @@ void breachFromWallContact(U frontType,U rearType) {
 void siegePairAtBaseCorner() {
     World s;
     for(int x=30;x<=35;++x) s.map.setTerrain({x,28},Terrain::Walkable);
-    auto base=s.buildings.place(B::Base,{30,30},Team::Blue);
+    auto base=s.buildings.place(B::Base,{29,30},Team::Blue);
     assert(base && s.buildings.place(B::Size1,{32,29},Team::Blue));
     assert(s.buildings.place(B::Size1,{33,30},Team::Blue));
 
+    // Anchor (29,30) keeps the original NE corner at (33,30).
     // Settled seed-19 positions of #8 and #16 after removing the crowd.
     // Round outwards by a millionth of a tile to keep the spawn circles disjoint.
     auto first=s.units.spawn(U::baseunit1,{33.412974,29.037792},Team::Red);
@@ -551,8 +567,8 @@ void enclosedBase() {
     World s;
     assert(s.units.place(B::Base,{40,39},Team::Red));
     auto base=s.map.buildingAt({40,39});
-    for(int y=38;y<=42;++y) for(int x=39;x<=43;++x)
-        if(x==39 || x==43 || y==38 || y==42) assert(s.units.place(B::Size1,{x,y},Team::Red));
+    for(int y=38;y<=43;++y) for(int x=39;x<=44;++x)
+        if(x==39 || x==44 || y==38 || y==43) assert(s.units.place(B::Size1,{x,y},Team::Red));
     auto id=s.units.spawn(U::baseunit1,{36,40.5});
     assert(s.units.command({id},Order::Attack,{}, {true,base}));
     for(int i=0;i<3000 && s.buildings.find(base);++i) {
@@ -798,7 +814,7 @@ void switchOnRoute(Order order) {
     assert(s.units.switchWeapon(Team::Blue,2));
     s.tick();
     assert(p.position.x>x && !p.enemy.id && p.route->order==order && p.queuedOrders.size()==1);
-    assert(p.route->object==object && p.target->x==(order==Order::Attack?80.5:85));
+    assert(p.route->object==object && p.target->x==(order==Order::Attack?s.buildings.find(base)->footprint().center().x:85));
     if(order!=Order::Advance) assert(p.route->goalRange==p.currentWeapon().range);
     for(int i=0;i<210 && !p.enemy.id;++i) s.tick();
     assert(p.enemy.id==base && p.cooldown()>0 && p.queuedOrders.size()==1);

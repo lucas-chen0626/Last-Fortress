@@ -1,0 +1,184 @@
+{
+  "version": "1.0 test",
+  "tile_reference_px": 96,
+  "sprite_canvas_px": [
+    256,
+    336
+  ],
+  "anchor_px": [
+    128,
+    216
+  ],
+  "scale_formula": "tile_screen_px / 96",
+  "footprint_tiles": [
+    1,
+    1
+  ],
+  "visual_span_tiles": 2,
+  "direction_definition": "direction denotes outside; N opens S, E opens W, S opens N, W opens E",
+  "axis": {
+    "n": "ew",
+    "s": "ew",
+    "e": "ns",
+    "w": "ns"
+  },
+  "destroyed_mapping": {
+    "n": "ew",
+    "s": "ew",
+    "e": "ns",
+    "w": "ns"
+  },
+  "connection_rule": "Gate replaces wall link along own axis; no perpendicular links; adjacent posts at +/-1 tile. Gate art overlaps neighboring wall post visually.",
+  "assets": [
+    {
+      "file": "wood_gate_closed_n.png",
+      "state": "closed",
+      "direction_or_axis": "n",
+      "anchor": [
+        128,
+        216
+      ],
+      "opaque_bbox": [
+        32,
+        98,
+        224,
+        216
+      ]
+    },
+    {
+      "file": "wood_gate_closed_e.png",
+      "state": "closed",
+      "direction_or_axis": "e",
+      "anchor": [
+        128,
+        216
+      ],
+      "opaque_bbox": [
+        104,
+        26,
+        152,
+        288
+      ]
+    },
+    {
+      "file": "wood_gate_closed_s.png",
+      "state": "closed",
+      "direction_or_axis": "s",
+      "anchor": [
+        128,
+        216
+      ],
+      "opaque_bbox": [
+        32,
+        98,
+        224,
+        216
+      ]
+    },
+    {
+      "file": "wood_gate_closed_w.png",
+      "state": "closed",
+      "direction_or_axis": "w",
+      "anchor": [
+        128,
+        216
+      ],
+      "opaque_bbox": [
+        104,
+        26,
+        152,
+        288
+      ]
+    },
+    {
+      "file": "wood_gate_open_n.png",
+      "state": "open",
+      "direction_or_axis": "n",
+      "anchor": [
+        128,
+        216
+      ],
+      "opaque_bbox": [
+        32,
+        98,
+        224,
+        264
+      ]
+    },
+    {
+      "file": "wood_gate_open_e.png",
+      "state": "open",
+      "direction_or_axis": "e",
+      "anchor": [
+        128,
+        216
+      ],
+      "opaque_bbox": [
+        80,
+        26,
+        152,
+        288
+      ]
+    },
+    {
+      "file": "wood_gate_open_s.png",
+      "state": "open",
+      "direction_or_axis": "s",
+      "anchor": [
+        128,
+        216
+      ],
+      "opaque_bbox": [
+        32,
+        77,
+        224,
+        216
+      ]
+    },
+    {
+      "file": "wood_gate_open_w.png",
+      "state": "open",
+      "direction_or_axis": "w",
+      "anchor": [
+        128,
+        216
+      ],
+      "opaque_bbox": [
+        104,
+        26,
+        176,
+        288
+      ]
+    },
+    {
+      "file": "wood_gate_destroyed_ew.png",
+      "state": "destroyed",
+      "direction_or_axis": "ew",
+      "anchor": [
+        128,
+        216
+      ],
+      "opaque_bbox": [
+        32,
+        98,
+        224,
+        219
+      ]
+    },
+    {
+      "file": "wood_gate_destroyed_ns.png",
+      "state": "destroyed",
+      "direction_or_axis": "ns",
+      "anchor": [
+        128,
+        216
+      ],
+      "opaque_bbox": [
+        81,
+        26,
+        173,
+        288
+      ]
+    }
+  ]
+}

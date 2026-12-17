@@ -1,5 +1,14 @@
 ﻿#include "BuildingManager.hpp"
 
+bool BuildingManager::wallAt(Cell c,Team team) const {
+    auto b=find(map_.buildingAt(c));
+    return b && isWall(b->type()) && b->team==team;
+}
+bool BuildingManager::hasGateSupports(Cell c,Team team) const {
+    if(!map_.isInside(c)) return false;
+    return (wallAt({c.x-1,c.y},team) && wallAt({c.x+1,c.y},team)) ||
+           (wallAt({c.x,c.y-1},team) && wallAt({c.x,c.y+1},team));
+}
 bool BuildingManager::canPlace(BuildingType type, Cell a) const {
     if (type < BuildingType::Size1 || type >= BuildingType::Count || !map_.isInside(a)) return false;
     int side = buildingTemplate(type).size;

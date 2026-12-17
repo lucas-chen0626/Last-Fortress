@@ -1,0 +1,24 @@
+{
+  "asset": "Last Fortress / Armored Communications Relay",
+  "png_count": 3,
+  "format": "RGBA PNG",
+  "image_size_px": [
+    768,
+    768
+  ],
+  "footprint_tiles": [
+    4,
+    4
+  ],
+  "ground_anchor_px": [
+    384,
+    630
+  ],
+  "nominal_pixels_per_tile": 96,
+  "states": {
+    "idle": "base_idle.png",
+    "damaged": "base_damaged.png",
+    "destroyed": "base_destroyed.png"
+  },
+  "notes": "Fixed orientation. Shared scale and estimated ground-center anchor. No baked smoke or fire. Render at nominal tile scale; tune visual footprint/anchor in game if needed. Collision footprint is separate."
+}

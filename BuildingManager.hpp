@@ -9,6 +9,8 @@ public:
     ~BuildingManager();
     BuildingManager(const BuildingManager&) = delete;
     BuildingManager& operator=(const BuildingManager&) = delete;
+    bool wallAt(Cell cell,Team team) const;
+    bool hasGateSupports(Cell cell,Team team) const;
     bool canPlace(BuildingType type, Cell anchor) const;
     BuildingId place(BuildingType type, Cell anchor,Team team=Team::Blue);
     Building* find(BuildingId id);

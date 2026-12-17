@@ -3,9 +3,19 @@
 #include <cstdint>
 #include <iterator>
 
-enum class BuildingType { Size1, Size2, Size3, Size4, Gate, Trap, Base, Turret,
-                          MachineGunTower, CannonTower, FlameTower, PiercingTower, Count,
-                          Wall=Size1, ElectricTrap=Trap };
+enum class BuildingType { StoneWall, Size2, Size3, Size4, StoneGate, Trap, Base, Turret,
+                          MachineGunTower, CannonTower, FlameTower, PiercingTower,
+                          WoodWall, WoodGate, Count,
+                          Size1=StoneWall, Wall=StoneWall, Gate=StoneGate, ElectricTrap=Trap };
+constexpr bool isWall(BuildingType t) {
+    return t==BuildingType::StoneWall || t==BuildingType::WoodWall;
+}
+constexpr bool isGate(BuildingType t) {
+    return t==BuildingType::StoneGate || t==BuildingType::WoodGate;
+}
+constexpr bool isWooden(BuildingType t) {
+    return t==BuildingType::WoodWall || t==BuildingType::WoodGate;
+}
 static_assert(std::size(balance::buildings)==static_cast<size_t>(BuildingType::Count));
 constexpr bool isTower(BuildingType type) {
     return type==BuildingType::Turret || type==BuildingType::MachineGunTower ||

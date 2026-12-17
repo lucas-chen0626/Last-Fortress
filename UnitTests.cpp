@@ -139,6 +139,8 @@ void changes() {
     assert(u.clearPath(pos,pos,.375));
 
     Scene gate;
+    assert(gate.units.place(BuildingType::Wall,{24,20}));
+    assert(gate.units.place(BuildingType::Wall,{26,20}));
     assert(gate.units.place(BuildingType::Gate,{25,20}));
     auto gateId=gate.map.buildingAt({25,20});
     assert(gate.units.toggleGate(gateId));
@@ -171,7 +173,8 @@ void changes() {
 
     Scene trapped;
     for(int x=20;x<=22;++x) for(int y=20;y<=22;++y)
-        if(x!=21 || y!=21) trapped.map.setTerrain({x,y},Terrain::Blocked);
+        if(y==21 && x!=21) { assert(trapped.units.place(BuildingType::Wall,{x,y})); }
+        else if(y!=21) trapped.map.setTerrain({x,y},Terrain::Blocked);
     assert(trapped.units.spawn(T::baseunit1,{21.5,21.5}));
     auto revision=trapped.map.walkRevision();
     assert(!trapped.units.paint({21,21},Terrain::Blocked));
@@ -179,16 +182,56 @@ void changes() {
     assert(trapped.map.walkRevision()==revision && trapped.map.canBuild({21,21}));
     assert(near(trapped.units.all()[0].position.x,21.5));
 }
+void gateSupports() {
+    using B=BuildingType;
+    Scene s;
+    auto& u=s.units;
+    Cell c{35,35};
+    auto reject=[&]{
+        auto rev=s.map.walkRevision();
+        assert(!u.canPlace(B::Gate,c) && !u.place(B::Gate,c));
+        assert(s.map.walkRevision()==rev && !s.map.buildingAt(c));
+    };
+    reject();
+    assert(u.place(B::Wall,{34,35})); reject();
+    assert(u.place(B::Wall,{35,34})); reject();
+    assert(u.place(B::Wall,{36,35},Team::Red)); reject();
+    assert(u.place(B::Wall,{35,36}));
+    assert(u.canPlace(B::Gate,c) && u.place(B::Gate,c));
+    c={42,35};
+    assert(u.place(B::Wall,{41,35},Team::Red) && u.place(B::Wall,{43,35},Team::Red));
+    reject();
+    assert(u.canPlace(B::Gate,c,Team::Red) && u.place(B::Gate,c,Team::Red));
+    assert(!u.canPlace(B::Gate,{0,0}));
+    assert(&buildingTemplate(B::WoodWall)!=&buildingTemplate(B::StoneWall));
+    assert(&buildingTemplate(B::WoodGate)!=&buildingTemplate(B::StoneGate));
+    assert(u.spawn(T::Player,{60.5,60.5}));
+    for(int x:{62,64}) {
+        Cell door{x,60};
+        auto gate=x==62?B::WoodGate:B::StoneGate;
+        assert(u.place(B::WoodWall,{x,59}));
+        assert(!u.canPlace(gate,door) && !u.place(gate,door));
+        assert(u.place(B::StoneWall,{x,61}));
+        assert(u.canPlace(gate,door) && u.place(gate,door));
+        assert(s.buildings.find(s.map.buildingAt(door))->type()==gate);
+        assert(!s.map.isWalkable(door));
+    }
+    assert(u.setPlayerGates(Team::Blue,true)==Units::GateResult::Done);
+    assert(s.map.isWalkable({62,60}) && s.map.isWalkable({64,60}));
+    assert(u.setPlayerGates(Team::Blue,false)==Units::GateResult::Done);
+    assert(!s.map.isWalkable({62,60}) && !s.map.isWalkable({64,60}));
+}
+// Seed isolated gates directly for sector and safe-closure fixtures.
 void playerGates() {
     using Result=Units::GateResult;
     Scene s;
     auto& u=s.units;
     auto set=[&](bool open){return u.setPlayerGates(Team::Blue,open);};
-    auto gate=[&](Cell c){assert(u.place(BuildingType::Gate,c));};
+    auto gate=[&](Cell c){assert(s.buildings.place(BuildingType::Gate,c));};
     gate({72,70}); gate({72,69}); gate({74,70}); // Last gate touches radius 4.
     gate({71,72}); // Corner touches +45 degrees.
     gate({71,73}); gate({75,70}); gate({68,70}); gate({83,70});
-    assert(u.place(BuildingType::Gate,{73,70},Team::Red));
+    assert(s.buildings.place(BuildingType::Gate,{73,70},Team::Red));
     assert(u.place(BuildingType::Wall,{72,71}));
     auto rev=s.map.walkRevision();
     assert(u.spawn(T::Player,{50,67},Team::Red));
@@ -226,7 +269,7 @@ void safeGateBatch() {
     Scene s;
     auto& u=s.units;
     assert(u.spawn(T::Player,{70,70.5}));
-    assert(u.place(BuildingType::Gate,{73,70}) && u.place(BuildingType::Gate,{71,70}));
+    assert(s.buildings.place(BuildingType::Gate,{73,70}) && s.buildings.place(BuildingType::Gate,{71,70}));
     for(int y=69;y<=71;y++) for(int x=72;x<=74;x++)
         if(x!=73 || y!=70) assert(s.map.setTerrain({x,y},Terrain::Blocked));
     assert(u.setPlayerGates(Team::Blue,true)==Result::Done);
@@ -337,4 +380,4 @@ void crowd() {
     }
 }
 }
-void testUnits() { wandering(); wanderPush(); trappedWanderer(); movement(); changes(); playerGates(); safeGateBatch(); separation(); localPush(); wallPressure(); crowd(); }
+void testUnits() { wandering(); wanderPush(); trappedWanderer(); movement(); changes(); gateSupports(); playerGates(); safeGateBatch(); separation(); localPush(); wallPressure(); crowd(); }

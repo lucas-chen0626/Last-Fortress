@@ -1,0 +1,86 @@
+{
+  "version": "4",
+  "sprite_count": 5,
+  "canvas_px": [
+    160,
+    192
+  ],
+  "anchor_px": [
+    80,
+    144
+  ],
+  "reference_tile_pitch_px": 96,
+  "game_tile_pitch_example_px": 32,
+  "scale_rule": "scale = screen_tile_pitch / 96; top_left = projected_ground_anchor - (80,144)*scale",
+  "connection_mask": {
+    "N": 1,
+    "E": 2,
+    "S": 4,
+    "W": 8
+  },
+  "assets": [
+    {
+      "file": "stone_wall_post.png",
+      "anchor_px": [
+        80,
+        144
+      ],
+      "size_px": [
+        160,
+        192
+      ],
+      "sha256": "b81c2d980428ede5033ec98ee2646ee5624ee58c13d617f0e42c75b9a1b48160"
+    },
+    {
+      "file": "stone_wall_link_ew.png",
+      "anchor_px": [
+        80,
+        144
+      ],
+      "size_px": [
+        160,
+        192
+      ],
+      "sha256": "97e7bfe01189ae3fec102314b6b7d27950e23733fca482d6600d50ba31b67005"
+    },
+    {
+      "file": "stone_wall_link_ns.png",
+      "anchor_px": [
+        80,
+        144
+      ],
+      "size_px": [
+        160,
+        192
+      ],
+      "sha256": "ec0bc977e3da0fecd027aeaa4e5b48487cc76766e49e0a3cd25eec3ece448ffd"
+    },
+    {
+      "file": "stone_wall_destroyed_a.png",
+      "anchor_px": [
+        80,
+        144
+      ],
+      "size_px": [
+        160,
+        192
+      ],
+      "sha256": "a08ecb5a39fce85fcab62465590cef5e03455edef76d77995f00a825a7b359e7"
+    },
+    {
+      "file": "stone_wall_destroyed_b.png",
+      "anchor_px": [
+        80,
+        144
+      ],
+      "size_px": [
+        160,
+        192
+      ],
+      "sha256": "12058a197c319641dd16f17aed278fa72301e058937f0c4ed13a683d7f54051c"
+    }
+  ],
+  "render_order": "Sort by ground y ascending; at same y draw EW links before posts. NS link at midpoint between north and south posts. Draw each edge once (E and S checks only).",
+  "damage": "No damaged sprite; use HP UI. On destruction remove incident links and optionally draw one ruin, nonblocking.",
+  "verification": "Matches V4 grid preview using unchanged V3 PNGs. Offline composition only; Allegro integration untested. Ground anchor estimated visually."
+}

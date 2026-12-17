@@ -14,6 +14,8 @@ struct Body {
     double depthOffset=0; // Tiles, independent of bitmap placement.
 };
 constexpr Body bodies[]={
+    // Visible foundation spans ~465 pixels. Align its front lip with the footprint.
+    {B::Base,"Last_Fortress_Base_3_Assets","base",465,{384,630},{0,-.82},120},
     {B::MachineGunTower,"Last_Fortress_MG_19_Assets","mg_turret",136,{128,209},{0,-.28},-39},
     {B::CannonTower,"Last_Fortress_Cannon_21_Assets(1)","cannon_turret",124,{128,209},{0,-.32},-30},
     {B::FlameTower,"Last_Fortress_Flame_20_Assets","flame_turret",136,{128,209},{0,-.28},4},
@@ -22,6 +24,8 @@ constexpr Body bodies[]={
 };
 constexpr double damagedThreshold=.5, previewOpacity=.55, debrisSeconds=3;
 constexpr double hitSeconds=.12, hitInterval=.05, hitOffset=43, sparkScale=1, trapSparkScale=.5;
+constexpr Vec2 baseHitCenter{384,504};
+constexpr double baseHitOffset=145,baseSparkScale=1.7;
 constexpr Vec2 hitCenter{128,133}, sparkPivot{128,128};
 constexpr double mgSeconds=.08, mgScale=.78, mgWidth=.42;
 constexpr Vec2 mgPivot{128,128};

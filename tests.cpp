@@ -1,5 +1,6 @@
 ﻿#include "Camera.hpp"
 #include "RenderItem.hpp"
+#include "FieldVisualConfig.hpp"
 #include "BuildingManager.hpp"
 #include <limits>
 #include <set>
@@ -34,6 +35,7 @@ void testBuildings() {
         assert(b.footprint().anchor().x==10 && b.footprint().anchor().y==-2);
         assert(b.footprint().center().x==10+side/2.0 && b.footprint().center().y==-2+side/2.0);
     }
+    assert(buildingTemplate(T::Base).size==4);
     Building gate(1,T::Gate,{0,0}), other(2,T::Gate,{3,0});
     assert(gate.id()!=other.id() && gate.setBlocking(false) && gate.applyDamage(25));
     assert(gate.hp()==75 && other.hp()==100 && other.blocksMovement());
@@ -62,7 +64,7 @@ void testManager() {
         assert(!manager.place(T::Size2,{map.width()-1,map.height()-1}) && !manager.place(T::Trap,{-1,0}));
         assert(!manager.place(static_cast<T>(99),{0,0}) && map.canBuild({4,3}));
         assert(map.walkRevision()==rev);
-        for (auto type : {T::Wall,T::Size2,T::Size3,T::Size4,T::Gate,T::ElectricTrap,T::Base,
+        for (auto type : {T::StoneWall,T::WoodWall,T::Size2,T::Size3,T::Size4,T::StoneGate,T::WoodGate,T::ElectricTrap,T::Base,
                           T::Turret,T::MachineGunTower,T::CannonTower,T::FlameTower,T::PiercingTower}) {
             assert(buildingTemplate(type).buildPrice==1);
             int side=buildingTemplate(type).size;
@@ -74,11 +76,11 @@ void testManager() {
                 assert(map.isWalkable(c)==(type==T::Trap));
             });
             assert(!manager.place(T::Size1,{map.width()-1,map.height()-1}) && !map.setTerrain(a,Terrain::Blocked));
-            assert(manager.toggleGate(id)==(type==T::Gate));
+            assert(manager.toggleGate(id)==isGate(type));
             assert(manager.remove(id) && !manager.remove(id) && !manager.toggleGate(id));
             manager.update(1.0/60);
             assert(!manager.find(id) && !map.canBuild(a));
-            assert(map.isWalkable(a)==(type==T::Trap || type==T::Gate));
+            assert(map.isWalkable(a)==(type==T::Trap || isGate(type)));
             manager.cleanup();
             manager.cleanup();
             assert(map.canBuild(a) && !map.buildingAt(a));
@@ -124,7 +126,43 @@ void testUnits();
 void testRadixHeap();
 void testFlow();
 void testCombat();
+void testFieldArt() {
+    using namespace fieldArt;
+    using B=BuildingType;
+    using U=UnitType;
+    assert(playerDirection({0,-1})==0 && playerDirection({1,.4})==1);
+    assert(playerDirection({-.2,1})==2 && playerDirection({-1,0})==3);
+    bool seen[2]={};
+    for(int id=1;id<=64;++id) {
+        int a=skin(U::NormalZombie,id,123);
+        assert((a==0 || a==1) && a==skin(U::FastZombie,id,123));
+        seen[a]=true;
+        assert(skin(U::HeavyZombie,id,123)==2 && skin(U::BossZombie,id,123)==bossSkin && skin(U::Player,id,123)==-1);
+    }
+    assert(seen[0] && seen[1]);
+    double interval=weapon(U::BossZombie).interval;
+    for(int d=0;d<8;++d) {
+        assert(bossAttackFrame(interval,interval,false,d)==16+d);
+        assert(bossAttackFrame(bossWindup,interval,true,d)==25+d);
+        assert(bossAttackFrame(bossWindup,interval,false,d)==-1);
+        assert(bossAttackFrame(0,interval,true,d)==-1);
+        assert(bossAttackFrame(interval/2,interval,true,d)==-1);
+    }
+    Map map;
+    BuildingManager b(map);
+    auto outside=[&](int x,int y){return gateDirection(map,b,{x,y},Team::Blue);};
+    assert(outside(28,20)==North); // With no friendly base, use the map center.
+    assert(b.place(B::Base,{19,19}));
+    assert(outside(20,12)==North && outside(20,28)==South);
+    assert(outside(28,20)==East && outside(12,20)==West);
+    assert(b.place(B::Wall,{28,19},Team::Red));
+    assert(!b.wallAt({28,19},Team::Blue));
+    assert(b.place(B::Wall,{29,20}));
+    assert(outside(28,20)==North);
+    assert(!b.wallAt({-1,0},Team::Blue));
+}
 int main() {
+    testFieldArt();
     testRadixHeap();
     testCombat();
     testFlow();
@@ -143,6 +181,18 @@ int main() {
     }
     map.write(after);
     assert(before.str()==after.str());
+    for(Cell end:{Cell{13,10},{7,10},{10,15},{10,5},{16,16},{16,7},{8,17},{7,7},{10,10}}) {
+        Cell start{10,10},prev=start;
+        std::set<std::pair<int,int>> cells;
+        map.visitWallLine(start,end,[&](Cell c){
+            if(!cells.empty()) assert(std::abs(c.x-prev.x)+std::abs(c.y-prev.y)==1);
+            assert(cells.emplace(c.x,c.y).second);
+            prev=c;
+        });
+        assert(prev.x==end.x && prev.y==end.y);
+        map.visitWallLine(end,start,[&](Cell c){assert(cells.erase({c.x,c.y})==1);});
+        assert(cells.empty());
+    }
     map.paintLine({0,0},{20,0},Terrain::Blocked);
     map.setTerrain({10,0},Terrain::Walkable);
     for (int x=0;x<=20;++x) assert(map.isWalkable({x,0})==(x==10));

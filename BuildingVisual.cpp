@@ -8,8 +8,9 @@ namespace {
 using namespace artConfig;
 constexpr double step=3.141592653589793/4;
 constexpr const char* directions[]={"n","ne","e","se","s","sw","w","nw"};
+bool fixedFacing(B type) { return type==B::ElectricTrap || type==B::Base; }
 int frame(Vec2 facing,const Building& b) {
-    int direction=b.type()==B::ElectricTrap ? 0 : (int(std::round(std::atan2(facing.x,-facing.y)/step))+8)%8;
+    int direction=fixedFacing(b.type()) ? 0 : (int(std::round(std::atan2(facing.x,-facing.y)/step))+8)%8;
     return direction+(b.hp()<damagedThreshold*b.maxHP()?8:0);
 }
 void draw(ALLEGRO_BITMAP* image,Vec2 pivot,Vec2 point,double sx,double sy,double angle=0,double opacity=1) {
@@ -54,11 +55,11 @@ void BuildingVisual::load() {
                 valid=false;
             }
         };
-        bool trap=body.type==B::ElectricTrap;
+        bool fixed=fixedFacing(body.type);
         std::string prefix=body.prefix;
-        int size=trap?128:256;
-        for(int d=0;d<(trap?1:8);++d) {
-            std::string suffix=trap?"":std::string("_")+directions[d];
+        int size=body.type==B::Base?768:body.type==B::ElectricTrap?128:256;
+        for(int d=0;d<(fixed?1:8);++d) {
+            std::string suffix=fixed?"":std::string("_")+directions[d];
             loadImage(p.frames[d],prefix+"_idle"+suffix,size,size);
             loadImage(p.frames[d+8],prefix+"_damaged"+suffix,size,size);
         }
@@ -150,8 +151,10 @@ void BuildingVisual::update(const Units& units,const BuildingManager& buildings,
         } else if(!v.railHit && e.delay<=1e-8) {
             Vec2 d{v.to.x-v.from.x,v.to.y-v.from.y};
             double len=std::hypot(d.x,d.y);
-            e.spark=hitCenter;
-            if(len>0) { e.spark.x-=hitOffset*d.x/len; e.spark.y-=hitOffset*d.y/len; }
+            bool base=e.type==B::Base;
+            e.spark=base?baseHitCenter:hitCenter;
+            double offset=base?baseHitOffset:hitOffset;
+            if(len>0) { e.spark.x-=offset*d.x/len; e.spark.y-=offset*d.y/len; }
             e.hit=hitSeconds; e.delay=hitInterval;
         }
     }
@@ -166,7 +169,7 @@ double BuildingVisual::barTop(const Camera& camera,const Building& b) const {
     auto p=placement(camera,b.footprint().center(),body);
     return p.screen({body.anchor.x,body.barY}).y-6;
 }
-void BuildingVisual::drawTower(const Camera& camera,const Building& b) const {
+void BuildingVisual::drawBuilding(const Camera& camera,const Building& b) const {
     const auto& pack=packs.at(b.type());
     auto p=placement(camera,b.footprint().center(),*pack.body);
     // Keep a lingering stream attached to its barrel even if targeting changes mid-shot.
@@ -181,7 +184,7 @@ void BuildingVisual::drawTower(const Camera& camera,const Building& b) const {
 }
 void BuildingVisual::drawPreview(const Camera& camera,B type,Vec2 center) const {
     const auto& pack=packs.at(type);
-    sprite(placement(camera,center,*pack.body),pack.frames[type==B::ElectricTrap?0:2].get(),artConfig::previewOpacity);
+    sprite(placement(camera,center,*pack.body),pack.frames[fixedFacing(type)?0:2].get(),artConfig::previewOpacity);
 }
 void BuildingVisual::gather(std::vector<RenderItem>& items,const Map& map) const {
     for(const auto& entry:active) {
@@ -209,6 +212,12 @@ void BuildingVisual::drawItem(const Camera& camera,const RenderItem& item) const
     }
 }
 
+void BuildingVisual::drawMGFlash(Vec2 screen,double scale,double angle) const {
+    using namespace artConfig;
+    auto it=packs.find(B::MachineGunTower);
+    if(it!=packs.end()) draw(it->second.flash.get(),mgPivot,screen,scale*mgScale,scale*mgWidth,angle);
+}
+
 void BuildingVisual::drawAttack(const Camera& camera,const Effects& e) const {
     using namespace artConfig;
     const auto& pack=packs.at(e.type);
@@ -218,7 +227,7 @@ void BuildingVisual::drawAttack(const Camera& camera,const Effects& e) const {
     double angle=(d-2)*step;
     if(e.type==B::MachineGunTower) {
         for(Vec2 tip:mgTips[e.frame])
-            draw(pack.flash.get(),mgPivot,p.screen(tip),p.scale*mgScale,p.scale*mgWidth,angle);
+            drawMGFlash(p.screen(tip),p.scale,angle);
     } else if(e.type==B::CannonTower) {
         draw(pack.flash.get(),cannonPivot,p.screen(cannonTips[d]),p.scale*cannonScale,p.scale*cannonScale,angle);
     } else if(e.type==B::ElectricTrap) {
@@ -256,7 +265,7 @@ void BuildingVisual::drawEffects(const Camera& camera,const BuildingManager& bui
         if(e.hit>0 && ready(B::MachineGunTower)) {
             auto p=placement(camera,e.center,*packs.at(e.type).body);
             bool trap=e.type==B::ElectricTrap;
-            double scale=p.scale*sparkScale*(trap?trapSparkScale:1.);
+            double scale=p.scale*sparkScale*(trap?trapSparkScale:e.type==B::Base?baseSparkScale:1.);
             draw(packs.at(B::MachineGunTower).spark.get(),sparkPivot,trap?p.ground:p.screen(e.spark),scale,scale);
         }
         if(e.age<e.duration && e.type!=B::ElectricTrap && !(e.type==B::FlameTower && e.frame%8==0)) drawAttack(camera,e);

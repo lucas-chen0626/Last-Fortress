@@ -82,18 +82,20 @@ static_assert([] {
 
 // BuildingType order: size, HP, blocks, toggle, armor, reward, build price, optional weapon.
 inline constexpr BuildingTemplate buildings[] = {
-    {1, 100, true,  false, 0, 0, 1}, // Wall
+    {1, 100, true,  false, 0, 0, 1}, // StoneWall
     {2, 200, true,  false, 0, 5, 1}, // Test 2x2
     {3, 300, true,  false, 0, 5, 1}, // Test 3x3
     {4, 400, true,  false, 0, 5, 1}, // Test 4x4
-    {1, 100, true,  true,  0, 0, 1}, // Gate
+    {1, 100, true,  true,  0, 0, 1}, // StoneGate
     {1, 100, false, false, 0, 0, 1, {20,0,1.0,DamageShape::circle(1.5)}}, // Electric Trap (no acquisition range)
-    {3, 450, true,  false, 3, 0, 1}, // Base
+    {4, 450, true,  false, 3, 0, 1}, // Base
     {2, 180, true,  false, 0, 5, 1, combat::turret}, // Test Turret
     {2, 180, true,  false, 1, 0, 1, {8,6,.25}}, // Machine Gun Tower
     {2, 220, true,  false, 2, 0, 1, {45,8,1.5,DamageShape::circle(1.7)}}, // Cannon Tower
     {combat::flameSide, 200, true, false, 1, 0, 1,
         {14,combat::flameRange,.40,DamageShape::sector(combat::flameRadius,60)}}, // Flame Tower
-    {2, 200, true,  false, 1, 0, 1, {25,7,.90,DamageShape::line(9,.75)}} // Piercing Tower
+    {2, 200, true,  false, 1, 0, 1, {25,7,.90,DamageShape::line(9,.75)}}, // Piercing Tower
+    {1, 100, true,  false, 0, 0, 1}, // WoodWall
+    {1, 100, true,  true,  0, 0, 1}, // WoodGate
 };
 }

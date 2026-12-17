@@ -29,6 +29,7 @@ public:
     bool isWalkable(Cell cell) const;
     bool setTerrain(Cell cell, Terrain value);
     void visitLine(Cell start, Cell end, const std::function<void(Cell)>& visit) const;
+    void visitWallLine(Cell start, Cell end, const std::function<void(Cell)>& visit) const;
     void paintLine(Cell start, Cell end, Terrain value);
     void write(std::ostream& out) const;
 private:

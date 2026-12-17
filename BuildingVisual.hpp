@@ -17,7 +17,8 @@ public:
     void update(const Units&,const BuildingManager&,const Map&,double dt);
     double depthOffset(BuildingType type) const;
     double barTop(const Camera&,const Building&) const;
-    void drawTower(const Camera&,const Building&) const;
+    void drawMGFlash(Vec2 screen,double scale,double angle) const;
+    void drawBuilding(const Camera&,const Building&) const;
     void drawPreview(const Camera&,BuildingType,Vec2 center) const;
     void gather(std::vector<RenderItem>&,const Map&) const;
     void drawItem(const Camera&,const RenderItem&) const;

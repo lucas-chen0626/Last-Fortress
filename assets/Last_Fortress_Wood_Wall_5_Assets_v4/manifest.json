@@ -1,0 +1,102 @@
+{
+  "version": "4.0 compact NS trial",
+  "tile_reference_px": 96,
+  "sprite_canvas_px": [
+    128,
+    144
+  ],
+  "anchor_px": [
+    64,
+    124
+  ],
+  "scale_formula": "tile_screen_px / 96",
+  "north_south_link": "optional; once at midpoint of adjacent N-S posts; draw after northern post and before southern post",
+  "assets": [
+    {
+      "file": "wood_wall_post.png",
+      "size": [
+        128,
+        144
+      ],
+      "anchor": [
+        64,
+        124
+      ],
+      "opaque_bbox": [
+        21,
+        6,
+        107,
+        124
+      ]
+    },
+    {
+      "file": "wood_wall_link_ew.png",
+      "size": [
+        128,
+        144
+      ],
+      "anchor": [
+        64,
+        124
+      ],
+      "opaque_bbox": [
+        35,
+        33,
+        93,
+        124
+      ]
+    },
+    {
+      "file": "wood_wall_destroyed_a.png",
+      "size": [
+        128,
+        144
+      ],
+      "anchor": [
+        64,
+        124
+      ],
+      "opaque_bbox": [
+        24,
+        48,
+        104,
+        124
+      ]
+    },
+    {
+      "file": "wood_wall_destroyed_b.png",
+      "size": [
+        128,
+        144
+      ],
+      "anchor": [
+        64,
+        124
+      ],
+      "opaque_bbox": [
+        18,
+        81,
+        110,
+        124
+      ]
+    },
+    {
+      "file": "wood_wall_link_ns.png",
+      "size": [
+        128,
+        144
+      ],
+      "anchor": [
+        64,
+        124
+      ],
+      "opaque_bbox": [
+        49,
+        24,
+        79,
+        143
+      ]
+    }
+  ],
+  "draw_order": "Sort by ground Y ascending; at equal Y draw E-W links before posts. N-S links use midpoint ground Y, after northern post and before southern post. Remove links if either post destroyed."
+}

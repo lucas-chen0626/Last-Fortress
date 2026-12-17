@@ -58,6 +58,17 @@ void Map::visitLine(Cell start,Cell end,const std::function<void(Cell)>& visit) 
     }
 }
 
+void Map::visitWallLine(Cell start,Cell end,const std::function<void(Cell)>& visit) const {
+    Cell prev=start;
+    visitLine(start,end,[&](Cell c) {
+        // Wall sprites join along edges. Choose the same elbow in reverse.
+        if(c.x!=prev.x && c.y!=prev.y)
+            visit(c.x>prev.x ? Cell{c.x,prev.y} : Cell{prev.x,c.y});
+        visit(c);
+        prev=c;
+    });
+}
+
 void Map::write(std::ostream& out) const {
     for (int y = 0; y < height(); ++y) {
         for (int x = 0; x < width(); ++x) out.put(terrainWalkable({x,y}) ? '0' : '1');

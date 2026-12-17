@@ -1,0 +1,139 @@
+{
+  "source_preview": "/mnt/data/Stone_Gate_calibrated_10_preview.png",
+  "assets": [
+    {
+      "file": "stone_gate_closed_n.png",
+      "crop_box": [
+        40,
+        70,
+        260,
+        270
+      ],
+      "size": [
+        129,
+        94
+      ]
+    },
+    {
+      "file": "stone_gate_closed_e.png",
+      "crop_box": [
+        380,
+        60,
+        530,
+        290
+      ],
+      "size": [
+        33,
+        190
+      ]
+    },
+    {
+      "file": "stone_gate_closed_s.png",
+      "crop_box": [
+        640,
+        70,
+        860,
+        270
+      ],
+      "size": [
+        129,
+        94
+      ]
+    },
+    {
+      "file": "stone_gate_closed_w.png",
+      "crop_box": [
+        980,
+        60,
+        1130,
+        290
+      ],
+      "size": [
+        33,
+        190
+      ]
+    },
+    {
+      "file": "stone_gate_open_n.png",
+      "crop_box": [
+        40,
+        360,
+        260,
+        570
+      ],
+      "size": [
+        129,
+        126
+      ]
+    },
+    {
+      "file": "stone_gate_open_e.png",
+      "crop_box": [
+        380,
+        350,
+        530,
+        590
+      ],
+      "size": [
+        73,
+        221
+      ]
+    },
+    {
+      "file": "stone_gate_open_s.png",
+      "crop_box": [
+        640,
+        360,
+        860,
+        570
+      ],
+      "size": [
+        129,
+        105
+      ]
+    },
+    {
+      "file": "stone_gate_open_w.png",
+      "crop_box": [
+        980,
+        350,
+        1130,
+        590
+      ],
+      "size": [
+        80,
+        221
+      ]
+    },
+    {
+      "file": "stone_gate_destroyed_ew.png",
+      "crop_box": [
+        330,
+        630,
+        570,
+        800
+      ],
+      "size": [
+        129,
+        94
+      ]
+    },
+    {
+      "file": "stone_gate_destroyed_ns.png",
+      "crop_box": [
+        680,
+        610,
+        830,
+        800
+      ],
+      "size": [
+        40,
+        156
+      ]
+    }
+  ],
+  "previews": [
+    "Stone_Gate_calibrated_10_preview.png",
+    "Stone_Gate_calibrated_connection.png"
+  ]
+}

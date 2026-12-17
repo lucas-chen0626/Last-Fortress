@@ -1,0 +1,1 @@
+Heavy C: 25 RGBA sprites, 256x256, ground anchor (128,224), reference 96 pixels per tile. At 32 pixels/tile use scale 1/3. Walk alternates 01/02; idle reuses 01; attack switches to dedicated frame; dead shared. Collision diameter 1.75 tiles independent of visual height. Preview and GIFs are reference files only. See manifest for limitations.

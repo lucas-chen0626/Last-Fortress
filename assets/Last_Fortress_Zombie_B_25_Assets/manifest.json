@@ -1,0 +1,477 @@
+{
+  "name": "Last Fortress Zombie B 25 Assets",
+  "anchor": [
+    80,
+    132
+  ],
+  "canvas_size": [
+    160,
+    160
+  ],
+  "assets": [
+    {
+      "file": "zombie_b_walk_n_01.png",
+      "source_bbox": [
+        65,
+        32,
+        170,
+        252
+      ],
+      "scaled_size": [
+        63,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_walk_ne_01.png",
+      "source_bbox": [
+        69,
+        48,
+        183,
+        253
+      ],
+      "scaled_size": [
+        73,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_walk_e_01.png",
+      "source_bbox": [
+        63,
+        48,
+        184,
+        252
+      ],
+      "scaled_size": [
+        78,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_walk_se_01.png",
+      "source_bbox": [
+        59,
+        58,
+        184,
+        253
+      ],
+      "scaled_size": [
+        85,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_walk_s_01.png",
+      "source_bbox": [
+        63,
+        43,
+        173,
+        252
+      ],
+      "scaled_size": [
+        69,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_walk_sw_01.png",
+      "source_bbox": [
+        52,
+        61,
+        174,
+        253
+      ],
+      "scaled_size": [
+        84,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_walk_w_01.png",
+      "source_bbox": [
+        58,
+        50,
+        168,
+        251
+      ],
+      "scaled_size": [
+        72,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_walk_nw_01.png",
+      "source_bbox": [
+        48,
+        50,
+        156,
+        252
+      ],
+      "scaled_size": [
+        71,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_walk_n_02.png",
+      "source_bbox": [
+        62,
+        40,
+        172,
+        255
+      ],
+      "scaled_size": [
+        68,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_walk_ne_02.png",
+      "source_bbox": [
+        58,
+        56,
+        176,
+        249
+      ],
+      "scaled_size": [
+        81,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_walk_e_02.png",
+      "source_bbox": [
+        51,
+        51,
+        183,
+        252
+      ],
+      "scaled_size": [
+        87,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_walk_se_02.png",
+      "source_bbox": [
+        56,
+        57,
+        178,
+        251
+      ],
+      "scaled_size": [
+        83,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_walk_s_02.png",
+      "source_bbox": [
+        63,
+        49,
+        172,
+        251
+      ],
+      "scaled_size": [
+        71,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_walk_sw_02.png",
+      "source_bbox": [
+        52,
+        68,
+        169,
+        251
+      ],
+      "scaled_size": [
+        84,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_walk_w_02.png",
+      "source_bbox": [
+        56,
+        53,
+        171,
+        251
+      ],
+      "scaled_size": [
+        77,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_walk_nw_02.png",
+      "source_bbox": [
+        44,
+        51,
+        161,
+        251
+      ],
+      "scaled_size": [
+        77,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_attack_n.png",
+      "source_bbox": [
+        50,
+        50,
+        173,
+        254
+      ],
+      "scaled_size": [
+        80,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_attack_ne.png",
+      "source_bbox": [
+        60,
+        58,
+        165,
+        251
+      ],
+      "scaled_size": [
+        72,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_attack_e.png",
+      "source_bbox": [
+        47,
+        58,
+        188,
+        253
+      ],
+      "scaled_size": [
+        95,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_attack_se.png",
+      "source_bbox": [
+        53,
+        66,
+        192,
+        248
+      ],
+      "scaled_size": [
+        101,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_attack_s.png",
+      "source_bbox": [
+        0,
+        58,
+        185,
+        256
+      ],
+      "scaled_size": [
+        123,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_attack_sw.png",
+      "source_bbox": [
+        39,
+        61,
+        167,
+        253
+      ],
+      "scaled_size": [
+        88,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_attack_w.png",
+      "source_bbox": [
+        31,
+        66,
+        172,
+        253
+      ],
+      "scaled_size": [
+        100,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_attack_nw.png",
+      "source_bbox": [
+        36,
+        57,
+        163,
+        253
+      ],
+      "scaled_size": [
+        86,
+        132
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    },
+    {
+      "file": "zombie_b_dead.png",
+      "source_bbox": [
+        0,
+        16,
+        192,
+        186
+      ],
+      "scaled_size": [
+        124,
+        110
+      ],
+      "canvas_size": [
+        160,
+        160
+      ]
+    }
+  ],
+  "layout": {
+    "walk_01": [
+      "n",
+      "ne",
+      "e",
+      "se",
+      "s",
+      "sw",
+      "w",
+      "nw"
+    ],
+    "walk_02": [
+      "n",
+      "ne",
+      "e",
+      "se",
+      "s",
+      "sw",
+      "w",
+      "nw"
+    ],
+    "attack": [
+      "n",
+      "ne",
+      "e",
+      "se",
+      "s",
+      "sw",
+      "w",
+      "nw"
+    ],
+    "dead": [
+      "shared"
+    ]
+  },
+  "source_sheet": "/mnt/data/a_clean_detailed_game_asset_sprite_sheet_on_a_tra.png",
+  "preview": "Zombie_B_25_preview.png",
+  "walk_gif": "Zombie_B_walk.gif",
+  "attack_gif": "Zombie_B_attack.gif"
+}

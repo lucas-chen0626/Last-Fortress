@@ -78,7 +78,7 @@ void dynamicRoute(UnitType type) {
     auto id=s.units.spawn(type,{41.3,40});
     assert(id && s.units.moveGroup({id},goal));
     assert(!s.units.moveGroup({id},{45.5,37.5}) && s.units.all()[0].target);
-    assert(s.units.place(BuildingType::Gate,{45,39}));
+    assert(s.buildings.place(BuildingType::Gate,{45,39}));
     auto gate=s.map.buildingAt({45,39});
     for(int i=0;i<60;++i) s.units.update(tick);
     assert(s.units.all()[0].waitSeconds>0.99 && s.units.all()[0].target);

@@ -1,0 +1,419 @@
+{
+  "name": "Zombie C / Heavy infected",
+  "sprite_count": 25,
+  "canvas_px": [
+    256,
+    256
+  ],
+  "ground_anchor_px": [
+    128,
+    224
+  ],
+  "reference_tile_px": 96,
+  "collision_diameter_tiles": 1.75,
+  "target_walk_height_px": 192,
+  "facing_convention": "N=up/back; E=right; S=down/front; W=left",
+  "directions": [
+    "N",
+    "NE",
+    "E",
+    "SE",
+    "S",
+    "SW",
+    "W",
+    "NW"
+  ],
+  "state_frames": {
+    "walk": 2,
+    "idle": "reuse walk 01",
+    "attack": 1,
+    "dead": 1
+  },
+  "animation_suggestions": {
+    "walk_frame_ms": 300,
+    "attack_visual_ms": 160
+  },
+  "notes": [
+    "Checkerboard source was opaque RGB; background removed by silhouette segmentation.",
+    "Foot anchors estimated from lower silhouette; death anchor approximated.",
+    "NE/E and W/NW have similar angles; N attack reads weakly from back.",
+    "No Allegro runtime test."
+  ],
+  "assets": [
+    {
+      "file": "zombie_c_walk_n_01.png",
+      "direction": "N",
+      "source_bbox": [
+        16,
+        58,
+        213,
+        261
+      ],
+      "scale": 0.9209,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_walk_ne_01.png",
+      "direction": "NE",
+      "source_bbox": [
+        233,
+        60,
+        389,
+        265
+      ],
+      "scale": 0.9165,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_walk_e_01.png",
+      "direction": "E",
+      "source_bbox": [
+        422,
+        63,
+        583,
+        265
+      ],
+      "scale": 0.9253,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_walk_se_01.png",
+      "direction": "SE",
+      "source_bbox": [
+        610,
+        72,
+        775,
+        267
+      ],
+      "scale": 0.9897,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_walk_s_01.png",
+      "direction": "S",
+      "source_bbox": [
+        785,
+        58,
+        985,
+        265
+      ],
+      "scale": 0.9275,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_walk_sw_01.png",
+      "direction": "SW",
+      "source_bbox": [
+        992,
+        73,
+        1158,
+        268
+      ],
+      "scale": 0.9897,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_walk_w_01.png",
+      "direction": "W",
+      "source_bbox": [
+        1187,
+        66,
+        1347,
+        262
+      ],
+      "scale": 0.9697,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_walk_nw_01.png",
+      "direction": "NW",
+      "source_bbox": [
+        1362,
+        62,
+        1524,
+        262
+      ],
+      "scale": 0.9481,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_walk_n_02.png",
+      "direction": "N",
+      "source_bbox": [
+        15,
+        310,
+        210,
+        524
+      ],
+      "scale": 0.9209,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_walk_ne_02.png",
+      "direction": "NE",
+      "source_bbox": [
+        235,
+        314,
+        390,
+        528
+      ],
+      "scale": 0.9165,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_walk_e_02.png",
+      "direction": "E",
+      "source_bbox": [
+        426,
+        315,
+        586,
+        528
+      ],
+      "scale": 0.9253,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_walk_se_02.png",
+      "direction": "SE",
+      "source_bbox": [
+        613,
+        330,
+        776,
+        523
+      ],
+      "scale": 0.9897,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_walk_s_02.png",
+      "direction": "S",
+      "source_bbox": [
+        792,
+        320,
+        976,
+        527
+      ],
+      "scale": 0.9275,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_walk_sw_02.png",
+      "direction": "SW",
+      "source_bbox": [
+        994,
+        331,
+        1158,
+        524
+      ],
+      "scale": 0.9897,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_walk_w_02.png",
+      "direction": "W",
+      "source_bbox": [
+        1188,
+        324,
+        1341,
+        524
+      ],
+      "scale": 0.9697,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_walk_nw_02.png",
+      "direction": "NW",
+      "source_bbox": [
+        1369,
+        319,
+        1521,
+        524
+      ],
+      "scale": 0.9481,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_attack_n.png",
+      "direction": "N",
+      "source_bbox": [
+        9,
+        574,
+        212,
+        787
+      ],
+      "scale": 0.9209,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_attack_ne.png",
+      "direction": "NE",
+      "source_bbox": [
+        228,
+        580,
+        412,
+        787
+      ],
+      "scale": 0.9165,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_attack_e.png",
+      "direction": "E",
+      "source_bbox": [
+        422,
+        581,
+        606,
+        787
+      ],
+      "scale": 0.9253,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_attack_se.png",
+      "direction": "SE",
+      "source_bbox": [
+        617,
+        597,
+        788,
+        787
+      ],
+      "scale": 0.9897,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_attack_s.png",
+      "direction": "S",
+      "source_bbox": [
+        799,
+        579,
+        977,
+        786
+      ],
+      "scale": 0.9275,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_attack_sw.png",
+      "direction": "SW",
+      "source_bbox": [
+        994,
+        586,
+        1151,
+        787
+      ],
+      "scale": 0.9897,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_attack_w.png",
+      "direction": "W",
+      "source_bbox": [
+        1166,
+        593,
+        1341,
+        787
+      ],
+      "scale": 0.9697,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_attack_nw.png",
+      "direction": "NW",
+      "source_bbox": [
+        1349,
+        586,
+        1528,
+        787
+      ],
+      "scale": 0.9481,
+      "anchor_px": [
+        128,
+        224
+      ]
+    },
+    {
+      "file": "zombie_c_dead.png",
+      "direction": "shared",
+      "source_bbox": [
+        8,
+        850,
+        232,
+        982
+      ],
+      "scale": 0.9378,
+      "anchor_px": [
+        128,
+        224
+      ]
+    }
+  ]
+}
