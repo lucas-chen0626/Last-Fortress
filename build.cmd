@@ -33,7 +33,10 @@ call "%vsdir%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 >nul || exit 
 pushd build
 set "flags=/nologo /std:c++17 /EHsc /utf-8 /W4 /MD %optimization%"
 cl %flags% ..\Survival.cpp ..\Spawner.cpp ..\Combat.cpp ..\FlowField.cpp ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\EconomyTests.cpp ..\SurvivalTests.cpp ..\SpawnerTests.cpp ..\CombatTests.cpp ..\FlowTests.cpp ..\RadixHeapTests.cpp ..\UnitTests.cpp ..\tests.cpp /Fe:%logic% || exit /b 1
-%logic% || exit /b 1
+%logic% || (
+    echo Regression tests failed. LastFortress.exe was NOT updated.
+    exit /b 1
+)
 if /i "%~1"=="asan" (
     popd
     exit /b 0

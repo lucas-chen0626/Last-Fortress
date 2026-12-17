@@ -52,6 +52,7 @@ void timeline() {
         for(const auto& u:s.units.all()) if(u.team==Team::Red) s.units.remove(u.id);
         s.units.cleanup();
     }
+    assert(game.result()==Survival::Result::Victory);
     assert(game.settled() && !game.nextWaveTime() && game.nextDirections().empty());
     assert(settlements==1 && triggers==4 && game.remaining()==0 && game.elapsed()==270);
     assert(game.regularSpawned()==480 && game.waveSpawned()==2000 && !game.tick());
@@ -78,6 +79,93 @@ void capAndCutoff() {
     for(int i=0;i<10;++i) s.units.remove(s.units.all()[1+i].id);
     while(game.elapsed()<270) game.tick();
     assert(game.waveSpawned()==3 && game.regularSpawned()==10 && game.alive()==1200);
+}
+
+void revivalAndImmunity() {
+    Session s;
+    auto& u=s.units;
+    auto& game=s.game;
+    auto id=u.player(Team::Blue)->id;
+    auto base=s.buildings.find(s.map.buildingAt(survivalConfig::base));
+    assert(u.setPlayerWeaponShape(id,1,balance::sniperPiercing));
+    assert(u.switchWeapon(Team::Blue,1));
+    auto boss=u.spawn(U::BossZombie,{50.5,52},Team::Red);
+    assert(boss && u.command({boss},Order::Attack,{}, {false,id}));
+    u.setGodMode(true);
+    assert(!base->applyDamage(100) && base->life.invincible);
+    assert(u.place(B::StoneWall,{45,45}));
+    auto wall=s.buildings.find(s.map.buildingAt({45,45}));
+    assert(wall->life.invincible && !u.all().back().life.invincible);
+    assert(u.spawn(U::NormalZombie,{40,40}) && u.all().back().life.invincible);
+    for(int i=0;i<120;++i) u.update(1./60);
+    assert(u.player(Team::Blue)->hp()==unitStats(U::Player).maxHP);
+    u.setGodMode(false);
+    assert(!wall->life.invincible && !base->life.invincible && !u.all().back().life.invincible);
+    for(int i=0;i<600 && game.playerAlive();++i) {
+        u.update(1./60);
+        u.cleanup();
+        assert(!game.tick());
+    }
+    assert(!game.playerAlive() && game.respawnRemaining()==10);
+    game.pause(true);
+    for(int i=0;i<60;++i) assert(!game.tick());
+    assert(game.respawnRemaining()==10);
+    game.pause(false);
+    assert(u.place(B::WoodWall,{46,45}));
+    u.setGodMode(true);
+    assert(u.economy.spend(u.economy.balance()-101));
+    for(int i=0;i<599;++i) assert(!game.tick());
+    assert(!game.playerAlive() && u.economy.balance()==101);
+    assert(!game.tick() && game.playerAlive() && u.economy.balance()==50);
+    auto hero=u.player(Team::Blue);
+    assert(hero->id!=id && hero->life.invincible && hero->hp()==hero->life.maximum);
+    assert(hero->weaponSlot==1 && hero->currentWeapon().area.kind==AttackShape::Line);
+    assert(!s.map.buildingAt(Map::worldToCell(hero->position)));
+    assert(hero->position.x>=45 && hero->position.x<51 && hero->position.y>=45 && hero->position.y<51);
+    game.start();
+    assert(!u.godMode() && !hero->life.invincible && !wall->life.invincible);
+    assert(u.economy.spend(u.economy.balance()));
+    u.remove(hero->id);
+    u.cleanup();
+    for(int i=0;i<=600;++i) game.tick();
+    assert(game.playerAlive() && !u.economy.balance());
+}
+
+void blockedRespawn() {
+    Session s;
+    s.units.remove(s.units.player(Team::Blue)->id);
+    s.units.cleanup();
+    auto& game=s.game;
+    for(int y=38;y<58;++y) for(int x=38;x<58;++x)
+        if(!s.map.buildingAt({x,y})) assert(s.units.paint({x,y},Terrain::Blocked));
+    for(int i=0;i<=600;++i) game.tick();
+    assert(!game.playerAlive() && !game.respawnRemaining());
+    assert(s.units.economy.balance()==balance::startingMoney);
+    assert(s.units.paint({45,45},Terrain::Walkable));
+    for(int i=0;i<15;++i) game.tick();
+    assert(game.playerAlive() && s.units.economy.balance()==balance::startingMoney/2);
+}
+
+void defeat(bool lastTick) {
+    Session s;
+    auto& game=s.game;
+    int steps=lastTick ? 16199 : 1800;
+    for(int i=0;i<steps;++i) {
+        if(i==steps-2) s.units.remove(s.units.player(Team::Blue)->id);
+        s.units.cleanup();
+        assert(!game.tick());
+        for(const auto& u:s.units.all()) if(u.team==Team::Red) s.units.remove(u.id);
+    }
+    assert(game.respawnRemaining()>0 && (lastTick || game.wavePending()>0));
+    auto id=s.map.buildingAt(survivalConfig::base);
+    s.buildings.find(id)->life.current=1;
+    auto enemy=s.units.spawn(U::NormalZombie,{45.5,48},Team::Red);
+    assert(enemy && s.units.command({enemy},Order::Attack,{}, {true,id}));
+    s.units.update(1./60);
+    s.buildings.cleanup();
+    assert(game.tick() && game.result()==Survival::Result::Defeat);
+    assert(!game.wavePending() && !game.respawnRemaining() && !game.nextWaveTime());
+    assert(!game.tick() && game.elapsed()==(steps+1)/60.);
 }
 
 void limitedBatches() {
@@ -127,6 +215,11 @@ void warmRoutes() {
 }
 }
 void testSurvival() {
+    revivalAndImmunity();
+    blockedRespawn();
+    defeat(false);
+    defeat(true);
+    std::cout<<"Respawn, immunity, defeat and deadline priority passed\n";
     timeline();
     capAndCutoff();
     limitedBatches();

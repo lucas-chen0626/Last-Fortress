@@ -23,13 +23,15 @@ C++ / Allegro RTS survival game — Final Project
 
 ## 正式生存局
 
-執行 `.\build.cmd` 後啟動 `.\build\LastFortress.exe`。預設正式局使用現有地形，中央預置藍方 4×4 Base，並選取旁邊的 Player。建造、選取、攻擊與測試工具可照常使用。
+執行 `.\build.cmd` 後啟動 `.\build\LastFortress.exe`。預設正式局使用現有地形，中央預置藍方 4×4 Base，並選取旁邊的 Player。正式局固定操作藍方，保留 B／V 建造、F 拆除、選取、戰鬥、Debug 顯示和文字指令。隱藏測試工具列，停用地形編輯、自由放置、切換陣營與單門測試。Delete 只能拆己方非 Base 建築，不能移除單位。
+
+在 PowerShell 執行 `.\build\LastFortress.exe --sandbox` 可直接進入測試模式。按 F5 帶場景進 Survival 前，請確認場上恰有一名藍方 Player 與一座藍方 Base。數量不符會留在 Sandbox 並顯示提示。
 
 | 按鍵 | 行為 |
 |---|---|
 | Space | 暫停或繼續整場模擬，包括戰鬥、一般生成、波次及手動任務 |
 | F5 | Survival 重新開始。Sandbox 則保留目前地形、建築與單位，清除未完成的生成任務，改用正式計時和初始資金 |
-| F6 | 捨棄目前進度，開啟沒有自動生成的空白 Sandbox |
+| F6 | 僅 Sandbox 可用，重開空白 Sandbox。Survival 無法直接切回 |
 | Esc | 先取消輸入或建造模式，否則離開遊戲 |
 
 輸入列開啟時，按鍵只用於輸入。下方顯示已過時間、剩餘時間、已觸發波次、下一波時刻與方向、存活敵人數。波次方向在開局及前一波觸發時抽好，同一波方向不重複。
@@ -42,13 +44,14 @@ C++ / Allegro RTS survival game — Final Project
 | 2:30 | 第三波 600 隻、3 個方向 |
 | 3:30 | 第四波 800 隻、4 個方向 |
 | 4:00 | 取消剩餘波次任務。一般生成與既有敵人繼續運作 |
-| 4:30 | 觸發一次結算，顯示 TIME UP，凍結本局。未加入基地毀滅提前判負規則 |
+| 4:30 | 基地存活則 Victory。基地被摧毀即 Defeat，同 Tick 以 Defeat 優先。結算凍結模擬並清空生成任務，F5 重開 |
 
 一般生成從北方順時針輪替，每秒速率為 1 加上自 0:30 起經過的分鐘數乘 0.5，逐 Tick 累積名額。每波預設立即放出 8 隻，之後每 0.1 秒至多 8 隻，為所有選定方向的合計。波次和一般生成共用紅方存活上限 1,200，包含手動生成的四種紅方殭屍。額滿時暫緩波次，不扣掉未生出的數量，一般生成不積欠額外名額。手動生成可超過上限，供測試使用。
 
 ### 設定與 UI 介面
 
 - [Survival.hpp](Survival.hpp) 的 `survivalConfig` 集中管理出生位置、起訖秒數、速率、存活上限和波次表。每列依序是觸發秒數、總數、方向數、每批數量、間隔秒數、抽樣權重。改某一列的 `spawnConfig::defaultMix` 為 `{0, 10, 30, 60}`，該波就以 Boss、Heavy、Fast、Normal 各 0、10、30、60 的權重抽樣。一般生成可獨立修改 `regularMix`。
+- `game.survival().result()` 回傳 `Survival::Result` 的 Running、Victory 或 Defeat。正式局用 `playerAlive()` 與 `respawnRemaining()` 查詢存活狀態與剩餘秒數。未結算且死亡、倒數為零表示正在等空位。
 - [Survival.cpp](Survival.cpp) 接收每個模擬 Tick，`tick()` 只在結算當次回傳 true。由 Game 呼叫一次即可，UI 使用 `game.survival()` 取得唯讀狀態，不自行推進時間。
 - `elapsed()`、`remaining()` 單位為秒，`currentWave()` 在準備期為 0。`nextWaveTime()` 是從開局起算的秒數，沒有下一波時為空。`nextDirections()` 回傳 `spawnConfig::zones` 的索引。另提供 `alive()`、`paused()`、`settled()`、`regularRate()`、`regularSpawned()`、`waveSpawned()`、`wavePending()`。
 
@@ -56,6 +59,8 @@ C++ / Allegro RTS survival game — Final Project
 
 正式局初始 **1,600 元**，畫面下方顯示餘額與目前選用的建築價格。按 B 或 V 查看快捷鍵和價格。Sandbox 免費建造，想測自訂堡壘時，先在 Sandbox 擺好藍方 Base、Player 和防線，再按 F5 開始計時。轉入正式局時會沿用現場配置，不會自動補放 Base 或 Player，也不會帶入先前的金錢、無限模式或未領獎勵。
 
+- 正式局 Player 死亡後等待 10 秒模擬時間，期間可以建造。從 Base 外圍向外搜尋 8 圈格心，無合法位置時每 0.25 秒重試。成功後滿血復活，保留武器配置、所選武器與生命、護甲強化，清除舊指令和冷卻。當下餘額減半並向下取整，零元也可復活。無限金錢只免消費，不免復活扣款。結算取消倒數。
+- Enter 輸入 `god` 再按 Enter，切換藍方所有現有及新建、生成、復活物件的傷害免疫。主動拆除仍有效。轉入正式局或重開會清除無敵。
 - Enter 輸入 `money` 切換無限金錢，`money 10000` 增加 10,000 元。指定金額需為正整數。無限模式保留真實餘額與擊殺收入。
 - 建造成功才扣款，牆筆刷逐格扣款、跳過非法格。錢不夠下一格時停止，補錢後需重新按下左鍵。
 - F 再點己方建築，或選取後按 Delete，退還實付價格的 50%，整數無條件捨去。Base 禁止主動拆除。開局預置、Sandbox 和無限模式建築實付為零。戰鬥摧毀無退款。
@@ -311,7 +316,7 @@ Sandbox 選 Boss 生成。首擊立即砸地，持續接戰時在下一擊前 0.
 
 戰鬥命中造成死亡時，依攻擊方陣營累計一次。普通攻擊、AOE、砲塔及同歸於盡沿用同一結算。Debug 刪除和戰鬥外直接改血不計。正式局由 `Units::update` 自動呼叫 `takeKillRewards(Team::Blue)` 清零並存款。UI 只讀取帳戶餘額。
 
-**攻城選路。** 以下權重在 `Balance.hpp`。`wallMultiplier` 是攻擊導航規劃穿過敵方阻擋建築時的邊成本倍率，目前為 0.9，使穿過可破壞建築的規劃成本比同長空地低 10%。實際通行仍需先拆除阻擋物。`baseCost / playerCost / turretCost` 是抵達對應終點的額外成本，預設 0／12／9；負值可排除該策略終點。改完重新建置。
+**攻城選路。** 以下權重在 `Balance.hpp`。`wallMultiplier` 是攻擊導航規劃穿過敵方阻擋建築時的邊成本倍率，1 表示與空地等價，調高會鼓勵繞行。即使倍率很高，無法繞行時仍可拆牆。按 P 可在底部查看目前執行檔的 `wallMultiplier`。實際通行仍需先拆除阻擋物。`baseCost / playerCost / turretCost` 是抵達對應終點的額外成本，預設 0／12／9；負值可排除該策略終點。改完重新建置。
 
 **資料流。** Game 將選取的 ID 和指令交給 Units。相容指令共用 Route，每個陣營與碰撞半徑可重用攻擊導航圖，Player 與小型近戰共用通行幾何但使用不同射程的距離場。普通移動使用實際障礙。攻擊場以多來源 Dijkstra 加總路徑與終點成本；基地外圈若緊貼可破壞建築，先計算破開外圈的成本，從牆外可站立的位置接回主距離場。實際位移始終經過原有碰撞與推擠。無路保留指令 2 秒；指定目標死亡即解除指令。移動目標的路線最多每 0.25 秒重新取樣一次，實際攻擊距離每 tick 檢查。
 

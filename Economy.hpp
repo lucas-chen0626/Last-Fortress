@@ -11,6 +11,7 @@ public:
         unlimited=false;
         funds=sandbox ? 0 : balance::startingMoney;
     }
+    void halve() { funds/=2; }
     Amount balance() const { return funds; }
     bool sandbox() const { return freeBuild; }
     bool infinite() const { return unlimited; }

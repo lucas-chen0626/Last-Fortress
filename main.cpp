@@ -3,7 +3,9 @@
 #include <iostream>
 #include <stdexcept>
 
-int main() {
+#include <string_view>
+
+int main(int argc,char** argv) {
     if (!al_init()) { std::cerr << "Cannot initialize Allegro\n"; return 1; }
     int status = 0;
     try {
@@ -11,7 +13,8 @@ int main() {
         if (!al_init_font_addon()) throw std::runtime_error("Cannot initialize font addon");
         if (!al_install_keyboard()) throw std::runtime_error("Cannot install keyboard");
         if (!al_install_mouse()) throw std::runtime_error("Cannot install mouse");
-        std::optional<Game::Mode> mode=Game::Mode::Survival;
+        std::optional<Game::Mode> mode=argc>1 && std::string_view(argv[1])=="--sandbox"
+            ? Game::Mode::Sandbox : Game::Mode::Survival;
         while(mode) {
             Game game(*mode);
             game.run();

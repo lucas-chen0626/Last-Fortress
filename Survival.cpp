@@ -7,6 +7,8 @@ using namespace survivalConfig;
 void Survival::start() {
     waveJobs.clear();
     ticks=wave=regularCount=waveCount=0;
+    outcome=Result::Running;
+    respawnAt=0;
     nextZone=0;
     credit=0;
     paused_=false;
@@ -23,7 +25,7 @@ int Survival::alive() const {
 }
 
 std::optional<int> Survival::nextWaveTime() const {
-    if(!started || wave>=int(std::size(waves)) || ticks>=waveStop*config::hz) return {};
+    if(!started || settled() || wave>=int(std::size(waves)) || ticks>=waveStop*config::hz) return {};
     return waves[wave].at;
 }
 
@@ -44,10 +46,21 @@ double Survival::regularRate() const {
 bool Survival::tick() {
     if(!started || paused_ || settled()) return false;
     ++ticks;
+    // Called after damage and cleanup, including the last simulation tick.
+    if(!army.survivalBase()) outcome=Result::Defeat;
+    else if(ticks>=end*config::hz) outcome=Result::Victory;
     if(settled()) {
+        respawnAt=0;
         waveJobs.clear();
         directions.clear();
         return true;
+    }
+    if(playerAlive()) respawnAt=0;
+    else if(!respawnAt) respawnAt=ticks+int(respawnSeconds*config::hz);
+    else if(ticks>=respawnAt && (ticks-respawnAt)%int(config::hz/4)==0 &&
+            army.respawnPlayer(respawnRings)) {
+        army.economy.halve();
+        respawnAt=0;
     }
     if(ticks==waveStop*config::hz) {
         waveJobs.clear();

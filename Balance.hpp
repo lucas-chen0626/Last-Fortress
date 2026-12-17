@@ -27,7 +27,7 @@ constexpr double sqrtTwo=1.4142135623730951;
 constexpr double flameRange=4, flameRadius=flameRange+flameSide*sqrtTwo/2;
 // [平衡] 攻城｜Base、Player、塔的目標附加成本越低越優先，負值排除。retargetInterval 為移動目標重取樣間隔（秒）。
 // wallMultiplier 乘在穿過可破壞敵方建築的路段上。越低越傾向破牆，1 與空地等價，越高越傾向繞路。
-constexpr double baseCost=0,playerCost=12,turretCost=9,wallMultiplier=.9,retargetInterval=.25;
+constexpr double baseCost=0,playerCost=12,turretCost=9,wallMultiplier=5,retargetInterval=.25;
 }
 
 struct UnitStats {

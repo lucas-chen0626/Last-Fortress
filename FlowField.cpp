@@ -188,8 +188,15 @@ std::optional<Guidance> FlowField::attackGuide(const NavigationGrid& grid,const 
     // the planned obstruction so the normal sweep identifies it from here.
     if(gap(p,q)<1e-7 || physical.clear(p,hop)) {
         q=hop;
-    } else if(physical.walkable[best] && !physical.clear(q,hop) && grid.clear(p,hop)) {
-        q=hop;
+    } else if(physical.walkable[best]) {
+        if(!physical.clear(q,hop)) {
+            if(grid.clear(p,hop)) q=hop;
+        } else if(next[best]>=0 && next[next[best]]<0) {
+            // At a terminal corner a rear unit can pin us short of q. Advance
+            // partway along the clear final edge if the direct shortcut clips it.
+            Vec2 mid{(q.x+hop.x)*.5,(q.y+hop.y)*.5};
+            if(physical.clear(p,mid)) q=mid;
+        }
     }
     return Guidance{q,score};
 }

@@ -1,5 +1,17 @@
 ﻿#include "BuildingManager.hpp"
 
+void BuildingManager::setGodMode(bool enabled) {
+    if(blueImmune==enabled) return;
+    blueImmune=enabled;
+    for(auto& entry:objects) {
+        auto& b=*entry.second;
+        if(b.team!=Team::Blue || b.state()!=BuildingState::Alive) continue;
+        b.life.invincible=enabled;
+        // Siege paths cannot pass through indestructible blockers.
+        if(b.blocksMovement()) map_.recordWalkChange(b.footprint().anchor(),b.footprint().size());
+    }
+}
+
 bool BuildingManager::wallAt(Cell c,Team team) const {
     auto b=find(map_.buildingAt(c));
     return b && isWall(b->type()) && b->team==team;
@@ -21,6 +33,7 @@ BuildingId BuildingManager::place(BuildingType type, Cell a,Team team) {
     if (!nextId || !canPlace(type,a)) return 0;
     auto building = std::make_unique<Building>(nextId,type,a,team);
     auto& b = *building;
+    if(team==Team::Blue && blueImmune) b.life.invincible=true;
     objects.emplace(nextId,std::move(building));
     // All remaining writes are bounded and allocation-free.
     b.footprint().forEachCell([&](Cell c) {

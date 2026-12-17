@@ -89,7 +89,7 @@ UnitId Units::spawn(UnitType t,Vec2 p,Team team,Behavior behavior) {
     const auto& stats=unitStats(t);
     if(behavior==Behavior::Wander)
         u.wander=WanderState{p,std::minstd_rand(static_cast<unsigned>(u.id))};
-    u.life={double(stats.maxHP),stats.armor,false,
+    u.life={double(stats.maxHP),stats.armor,team==Team::Blue && godMode(),
             stats.reward*(u.wander ? balance::wanderRewardMultiplier : 1)};
     units.push_back(std::move(u));
     return nextId++;
@@ -184,6 +184,10 @@ void Units::remove(UnitId id) {
     }
 }
 void Units::cleanup() {
+    for(auto& u:units) {
+        if(u.removed && u.type==UnitType::Player && u.team==Team::Blue && !economy.sandbox())
+            deadPlayer=PlayerProgress{u.life,std::move(u.loadout),u.weaponSlot};
+    }
     units.erase(std::remove_if(units.begin(),units.end(),[](const Unit& u){return u.removed;}),units.end());
 }
 Vec2 Units::slide(Vec2 p,Vec2 delta,double r) const {
@@ -385,7 +389,42 @@ bool Units::canPlace(BuildingType t,Cell a,Team team) const {
     const auto& info=buildingTemplate(t);
     return economy.canAfford(info.buildPrice) && planChange(a,info.size,info.blocksMovement).has_value();
 }
+void Units::setGodMode(bool enabled) {
+    buildings.setGodMode(enabled);
+    for(auto& u:units) if(u.team==Team::Blue) u.life.invincible=enabled;
+}
+
+bool Units::respawnPlayer(int searchRings) {
+    auto base=survivalBase();
+    if(!base || !deadPlayer || player(Team::Blue)) return false;
+    const auto a=base->footprint().anchor();
+    int side=base->footprint().size();
+    for(int ring=1;ring<=searchRings;++ring) {
+        int lo=-ring,hi=side+ring-1;
+        for(int y=lo;y<=hi;++y) for(int x=lo;x<=hi;++x) {
+            if(x!=lo && x!=hi && y!=lo && y!=hi) continue;
+            Cell c{a.x+x,a.y+y};
+            if(!map.isInside(c) || map.buildingAt(c) || !spawn(UnitType::Player,Map::cellCenter(c))) continue;
+            auto& hero=units.back();
+            hero.loadout=std::move(deadPlayer->loadout);
+            hero.weaponSlot=deadPlayer->slot;
+            hero.life=deadPlayer->life;
+            hero.life.current=hero.life.maximum;
+            hero.life.invincible=godMode();
+            deadPlayer.reset();
+            return true;
+        }
+    }
+    return false;
+}
+
 void Units::beginSurvival() {
+    setGodMode(false);
+    deadPlayer.reset();
+    baseId=0;
+    buildings.forEachAlive([&](const Building& b){
+        if(b.type()==BuildingType::Base && b.team==Team::Blue) baseId=b.id();
+    });
     pendingRewards={};
     economy.reset(false);
 }

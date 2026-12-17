@@ -503,9 +503,13 @@ void passBesideWall() {
     assert(s.units.all().front().position.y>36.9);
     assert(s.buildings.find(wall)->hp()==buildingTemplate(B::Size1).maxHP);
 }
-void breachFromWallContact(U frontType,U rearType) {
+void breachFromWallContact(U frontType,U rearType,bool openFlanks) {
     World s;
     auto base=s.buildings.place(B::Base,{29,30},Team::Red);
+    // Open flanks allow the configured cost to select a detour. Seal them
+    // separately to exercise obstacle acquisition regardless of that cost.
+    if(!openFlanks) for(int y=0;y<s.map.height();++y)
+        if(y<30 || y>33) s.map.setTerrain({33,y},Terrain::Blocked);
     for(int y=30;y<=33;++y) assert(s.buildings.place(B::Size1,{33,y},Team::Red));
     auto wall=s.map.buildingAt({33,31});
     double radius=unitStats(frontType).radius;
@@ -514,20 +518,23 @@ void breachFromWallContact(U frontType,U rearType) {
     auto rear=s.units.spawn(rearType,{frontX+radius+unitStats(rearType).radius,31.5});
     assert(base && front && rear && s.units.command({front,rear},Order::Siege));
 
-    // The attack sweep runs after combat. The next tick must engage the wall.
-    s.tick();
-    assert(s.units.all()[0].position.x<=frontX+1e-7);
-    assert(s.units.all()[0].obstacle==wall);
-    s.tick();
-    assert(s.units.all()[0].enemy.id==wall && s.units.all()[0].cooldown()>0);
-    if(frontType==U::baseunit1)
-        assert(s.units.all()[1].enemy.id==wall && s.units.all()[1].cooldown()>0);
+    // With open flanks different sizes may choose different approaches.
+    // Only the sealed case requires both orders to go through the wall.
+    if(!openFlanks) {
+        s.tick();
+        assert(s.units.all()[0].position.x<=frontX+1e-7);
+        assert(s.units.all()[0].obstacle==wall);
+        s.tick();
+        assert(s.units.all()[0].enemy.id==wall && s.units.all()[0].cooldown()>0);
+        if(frontType==U::baseunit1)
+            assert(s.units.all()[1].enemy.id==wall && s.units.all()[1].cooldown()>0);
+    }
     for(int tick=0;tick<900 && s.buildings.find(base)->hp()==buildingTemplate(B::Base).maxHP;++tick) {
         s.tick();
         for(const auto& u:s.units.all())
             assert(s.units.clearPath(u.position,u.position,unitStats(u.type).radius));
     }
-    assert(!s.buildings.find(wall));
+    if(!openFlanks) assert(!s.buildings.find(wall));
     assert(s.buildings.find(base)->hp()<buildingTemplate(B::Base).maxHP);
 }
 void siegePairAtBaseCorner() {
@@ -859,7 +866,7 @@ void testCombat() {
     for(auto order:{Order::Move,Order::Advance,Order::Attack,Order::Siege}) resumeAfterCrowd(order);
     for(auto front:{U::baseunit1,U::baseunit2,U::baseunit3})
         for(auto rear:{U::baseunit1,U::baseunit2,U::baseunit3})
-            breachFromWallContact(front,rear);
+            for(bool open:{true,false}) breachFromWallContact(front,rear,open);
     mixedOrders(); moveAfterAttack(); passBesideWall(); siegePairAtBaseCorner(); queueBehindFighter(); pushedWhileUnreachable();
     mutual(); piercingAndRewards(); rewards(); splash(); weightedOracle(); isolatedEdit(); enclosedBase(); stopAndDebugRemove(); breach(true); breach(false); blocked(); sharedNavigation(); sixFields(); strategy(); pursuit();
 }

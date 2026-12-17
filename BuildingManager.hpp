@@ -9,6 +9,8 @@ public:
     ~BuildingManager();
     BuildingManager(const BuildingManager&) = delete;
     BuildingManager& operator=(const BuildingManager&) = delete;
+    bool godMode() const { return blueImmune; }
+    void setGodMode(bool enabled);
     bool wallAt(Cell cell,Team team) const;
     bool hasGateSupports(Cell cell,Team team) const;
     bool canPlace(BuildingType type, Cell anchor) const;
@@ -26,6 +28,7 @@ public:
     }
 private:
     void release(const Building& building);
+    bool blueImmune=false;
     Map& map_;
     std::map<BuildingId,std::unique_ptr<Building>> objects;
     BuildingId nextId = 1;

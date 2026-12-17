@@ -88,6 +88,10 @@ public:
     UnitId spawn(UnitType type, Vec2 point,Team team=Team::Blue,Behavior behavior=Behavior::Horde);
     Economy economy;
     void beginSurvival();
+    const Building* survivalBase() const { return buildings.find(baseId); }
+    bool respawnPlayer(int searchRings);
+    bool godMode() const { return buildings.godMode(); }
+    void setGodMode(bool enabled);
     bool setKillReward(UnitId id,int amount);
     bool demolish(BuildingId id,Team team);
     // Drain once per team. Combat kills only, independent of cleanup.
@@ -129,6 +133,13 @@ private:
     Unit* find(UnitId id);
     Map& map;
     BuildingManager& buildings;
+    BuildingId baseId=0;
+    struct PlayerProgress {
+        Vitality life;
+        std::vector<Weapon> loadout;
+        size_t slot;
+    };
+    std::optional<PlayerProgress> deadPlayer;
     std::vector<Unit> units;
     // Scratch indices, rebuilt after active movement and valid only for this tick.
     std::vector<size_t> pushHeads, pushNext;

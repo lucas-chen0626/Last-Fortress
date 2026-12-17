@@ -31,7 +31,7 @@ constexpr Tool tools[]={
     {"Flame",B::FlameTower},{"Piercing",B::PiercingTower}
 };
 constexpr int modeButton=14, toolCount=static_cast<int>(std::size(tools));
-constexpr int helpY=panelY+(toolCount+2)/3*buttonH;
+constexpr int sandboxHelpY=panelY+(toolCount+2)/3*buttonH;
 
 const char* buildingName(BuildingType t) {
     if(t==B::WoodWall) return "WoodWall";
@@ -46,7 +46,7 @@ void healthBar(float x,float y,float width,double fraction,Team t) {
     al_draw_filled_rectangle(x,y,x+width,y+4,al_map_rgb(40,35,34));
     al_draw_filled_rectangle(x,y,x+width*float(fraction),y+4,factionColor(t));
 }
-int toolAt(Vec2 p) {
+int sandboxToolAt(Vec2 p) {
     if (p.x < panelX || p.y < panelY) return -1;
     int col = int(p.x-panelX)/buttonW, row = int(p.y-panelY)/buttonH;
     int index = row*3+col;
@@ -98,6 +98,10 @@ void outline(Vec2 a, Vec2 b, ALLEGRO_COLOR color, bool dashed) {
 void fill(Vec2 a, Vec2 b, ALLEGRO_COLOR color) {
     al_draw_filled_rectangle(float(a.x),float(a.y),float(b.x),float(b.y),color);
 }
+}
+
+int Game::toolAt(Vec2 p) const {
+    return gameMode==Mode::Sandbox ? sandboxToolAt(p) : -1;
 }
 
 Game::Game(Mode initialMode) : gameMode(initialMode), camera({config::width,config::height},{double(map.width()),double(map.height())}) {
@@ -201,6 +205,7 @@ B Game::buildType() const {
 }
 
 bool Game::placeBuilding(B type,Cell cell) {
+    if(gameMode==Mode::Survival && (!quickBuild || quickBuild->type!=type || team!=Team::Blue)) return false;
     commandError.clear();
     if(!economy().canAfford(Economy::price(type))) {
         commandError="Not enough money";
@@ -279,6 +284,12 @@ void Game::consoleKey(int key) {
         std::istringstream words(input);
         std::string command;
         words>>command>>std::ws;
+        if(command=="god" && words.eof()) {
+            units.setGodMode(!units.godMode());
+            spawnMessage=units.godMode()?"Blue god mode on":"Blue god mode off";
+            messageUntil=al_get_time()+4;
+            return;
+        }
         if(command=="money") {
             if(words.eof()) {
                 economy().setInfinite(!economy().infinite());
@@ -332,7 +343,24 @@ void Game::handle(const ALLEGRO_EVENT& e) {
         if(keys.at(e.keyboard.keycode)) break;
         keys.at(e.keyboard.keycode) = true;
         if(typing) { consoleKey(e.keyboard.keycode); break; }
+        if(gameMode==Mode::Survival) {
+            switch(e.keyboard.keycode) {
+            case ALLEGRO_KEY_F6: case ALLEGRO_KEY_TAB: case ALLEGRO_KEY_K:
+            case buildKeys::spawnMode: return;
+            }
+        }
         if(e.keyboard.keycode==ALLEGRO_KEY_F5 && gameMode==Mode::Sandbox) {
+            int bases=0,players=0;
+            buildings.forEachAlive([&](const Building& b){
+                if(b.team==Team::Blue && b.type()==B::Base) ++bases;
+            });
+            for(const auto& u:units.all())
+                if(!u.removed && u.team==Team::Blue && u.type==U::Player) ++players;
+            if(bases!=1 || players!=1) {
+                spawnMessage="Survival needs exactly one Blue Base and one Blue Player";
+                messageUntil=al_get_time()+5;
+                return;
+            }
             releaseInput();
             keys.at(ALLEGRO_KEY_F5)=true; // Ignore key repeat until the physical release.
             rejected=false;
@@ -384,7 +412,7 @@ void Game::handle(const ALLEGRO_EVENT& e) {
         case ALLEGRO_KEY_M: showSprites=!showSprites; break;
         case ALLEGRO_KEY_Q: showNames = !showNames; break;
         case ALLEGRO_KEY_W: showOccupancy = !showOccupancy; break;
-        case ALLEGRO_KEY_R: if (!dragging && selected) rejected=!units.toggleGate(selected); break;
+        case ALLEGRO_KEY_R: if (gameMode==Mode::Sandbox && !dragging && selected) rejected=!units.toggleGate(selected); break;
         case ALLEGRO_KEY_1: case ALLEGRO_KEY_2: case ALLEGRO_KEY_3:
         case ALLEGRO_KEY_PAD_1: case ALLEGRO_KEY_PAD_2: case ALLEGRO_KEY_PAD_3: {
             int key=e.keyboard.keycode;
@@ -435,13 +463,15 @@ void Game::handle(const ALLEGRO_EVENT& e) {
                     rejected=!units.demolish(selected,team);
                     commandError=rejected?"Only friendly non-Base buildings can be demolished":"";
                 }
-                for (auto id:selectedUnits) units.remove(id);
-                selectedUnits.clear();
+                if(gameMode==Mode::Sandbox) {
+                    for (auto id:selectedUnits) units.remove(id);
+                    selectedUnits.clear();
+                }
             }
             break;
         case gridKey: grid = !grid; break;
         case overlayKey: overlay = !overlay; break;
-        case exportKey: map.write(std::cout); std::cout.flush(); break;
+        case exportKey: if(gameMode==Mode::Sandbox) { map.write(std::cout); std::cout.flush(); } break;
         }
         break;
     case ALLEGRO_EVENT_KEY_UP:
@@ -549,9 +579,9 @@ void Game::handle(const ALLEGRO_EVENT& e) {
                 if (tool == selectTool) {
                     addSelection=shiftDown();
                     selectionStart=camera.toWorld(mouse);
-                } else if(tools[tool].building!=B::Count) {
+                } else if(gameMode==Mode::Sandbox && tools[tool].building!=B::Count) {
                     rejected=!placeBuilding(buildType(),cell);
-                } else if (tools[tool].unit!=U::Count) {
+                } else if (gameMode==Mode::Sandbox && tools[tool].unit!=U::Count) {
                     auto type=tools[tool].unit;
                     auto mode=spawnWander && type!=UnitType::Player ? Behavior::Wander : Behavior::Horde;
                     rejected=!units.spawn(type,camera.toWorld(mouse),team,mode);
@@ -563,7 +593,7 @@ void Game::handle(const ALLEGRO_EVENT& e) {
             camera.zoom(mouse,std::pow(config::zoomStep,e.mouse.dz));
             lastCell.reset();
         }
-        if (e.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN) {
+        if (gameMode==Mode::Sandbox && e.type == ALLEGRO_EVENT_MOUSE_BUTTON_DOWN) {
             if (e.mouse.button == blockButton) brush = Terrain::Blocked;
             if (e.mouse.button == clearButton) brush = Terrain::Walkable;
             lastCell.reset();
@@ -581,11 +611,23 @@ void Game::handle(const ALLEGRO_EVENT& e) {
 
 void Game::tick() {
     if(match.paused() || match.settled()) return;
+    buildings.update(1.0/config::hz);
+    units.update(1.0/config::hz);
+    for(const auto& u:units.all()) if(u.removed) selectedUnits.erase(u.id);
+    fieldArtView.update(units,buildings,map,1.0/config::hz);
+    units.cleanup();
+    buildings.cleanup();
+    art.update(units,buildings,map,1.0/config::hz);
+    if (selected && !buildings.find(selected)) selected = 0;
+    bool awaitingPlayer=gameMode==Mode::Survival && !match.playerAlive();
     if(match.tick()) {
+        spawnJobs.clear();
         typing=false;
         releaseInput();
         return;
     }
+    if(awaitingPlayer && !selected && selectedUnits.empty())
+        if(auto hero=units.player(Team::Blue)) selectedUnits.insert(hero->id);
     auto finished=spawnJobs.update(1.0/config::hz);
     if(!finished.empty()) {
         SpawnProgress summary{};
@@ -597,14 +639,6 @@ void Game::tick() {
         }
         reportSpawn(summary);
     }
-    buildings.update(1.0/config::hz);
-    units.update(1.0/config::hz);
-    for(const auto& u:units.all()) if(u.removed) selectedUnits.erase(u.id);
-    fieldArtView.update(units,buildings,map,1.0/config::hz);
-    units.cleanup();
-    buildings.cleanup();
-    art.update(units,buildings,map,1.0/config::hz);
-    if (selected && !buildings.find(selected)) selected = 0;
     if (!focused || typing || dragging || selectionStart) return;
     Vec2 dir{double(keys[ALLEGRO_KEY_RIGHT]-keys[ALLEGRO_KEY_LEFT]),
              double(keys[ALLEGRO_KEY_DOWN]-keys[ALLEGRO_KEY_UP])};
@@ -617,7 +651,7 @@ void Game::tick() {
 }
 
 void Game::paint() {
-    if(!wallStroke && (tool!=terrainTool || !brush)) return;
+    if(!wallStroke && (gameMode!=Mode::Sandbox || tool!=terrainTool || !brush)) return;
     if(!inside || dragging || toolAt(mouse)>=0) { lastCell.reset(); return; }
     Cell cell = Map::worldToCell(camera.toWorld(mouse));
     if (!map.isInside(cell)) { lastCell.reset(); return; }
@@ -844,7 +878,7 @@ void Game::drawClock() const {
     if(match.paused()) line<<"PAUSED   ";
     if(gameMode==Mode::Sandbox) line<<"Sandbox";
     else {
-        if(match.settled()) line<<"TIME UP   ";
+        if(match.settled()) line<<(match.result()==Survival::Result::Victory?"VICTORY   ":"DEFEAT   ");
         time(int(match.elapsed()));
         line<<"   Left ";
         time(int(std::ceil(match.remaining())));
@@ -857,7 +891,13 @@ void Game::drawClock() const {
         line<<"   Zombies "<<match.alive();
     }
     if(!match.settled()) line<<(match.paused()?"   Space: resume":"   Space: pause");
-    line<<(gameMode==Mode::Sandbox?"   F5: play this map":"   F5: new game")<<"   F6: sandbox";
+    line<<(gameMode==Mode::Sandbox?"   F5: play this map   F6: reset sandbox":"   F5: new game");
+    if(units.godMode()) line<<"   GOD";
+    if(gameMode==Mode::Survival && !match.settled() && !match.playerAlive()) {
+        if(match.respawnRemaining()>0) line<<"   Respawn "<<int(std::ceil(match.respawnRemaining()))<<"s";
+        else line<<"   Waiting for space";
+    }
+    if(showFlow) line<<"   wallMultiplier="<<combat::wallMultiplier;
     line<<"   $"<<economy().balance();
     if(economy().infinite()) line<<" Unlimited";
     else if(economy().sandbox()) line<<" Free build";
@@ -893,14 +933,17 @@ void Game::drawTools() const {
                     camera.toScreen({double(anchor.x+side),double(anchor.y+side)}),color,true);
         }
     }
+    bool sandbox=gameMode==Mode::Sandbox;
+    int helpY=sandbox?sandboxHelpY:panelY;
     al_draw_textf(font.get(),white,panelX,helpY+2,0,
-                 "Tab: team   A + LMB: attack-move   %s: strategic targets   T: stop   %s: demolish   Enter: spawn / money",
+                 "%sA + LMB: attack-move   %s: strategic targets   T: stop   %s: demolish   Enter: spawn / money / god",
+                 sandbox?"Tab: team   ":"",
                  al_keycode_to_name(buildKeys::siege),al_keycode_to_name(buildKeys::demolish));
     al_draw_textf(font.get(),white,panelX,helpY+14,0,
                  "Shift: select / queue move   I: orders   H: range   D: stats   %s: attacks   M: sprites   L: HP",al_keycode_to_name(buildKeys::attackOverlay));
     al_draw_textf(font.get(),white,panelX,helpY+26,0,
-                 "Player: 1/2/3 weapon   Z open / C close   R: gate   K: %s   %s: walls   %s: defense",
-                 woodTool?"Wood":"Stone",al_keycode_to_name(buildKeys::menu),al_keycode_to_name(buildKeys::defense));
+                 "Player: 1/2/3 weapon   Z open / C close   %s%s: walls   %s: defense",
+                 sandbox?(woodTool?"R: gate   K: Wood   ":"R: gate   K: Stone   "):"",al_keycode_to_name(buildKeys::menu),al_keycode_to_name(buildKeys::defense));
     auto yellow=al_map_rgb(255,216,90);
     if(buildMenu==buildKeys::demolish) {
         al_draw_text(font.get(),yellow,panelX,helpY+38,0,"Demolish: click a friendly building   RMB/Esc: cancel");
@@ -917,6 +960,7 @@ void Game::drawTools() const {
                       isWall(type)?"hold LMB and drag to build":"click to place");
     if(rejected && !commandError.empty())
         al_draw_text(font.get(),al_map_rgb(255,216,90),panelX,helpY+50,0,commandError.c_str());
+    if(!sandbox) return;
     for (int i=0; i<toolCount; ++i) {
         int x=panelX+i%3*buttonW, y=panelY+i/3*buttonH;
         fill({double(x),double(y)},{double(x+buttonW-1),double(y+buttonH-1)},
@@ -981,7 +1025,7 @@ TargetId Game::enemyAt(Vec2 p) const {
 }
 const Route* Game::debugRoute() const {
     for(const auto& u:units.all()) if(selectedUnits.count(u.id) && u.type==debugType && u.route) return u.route.get();
-    return units.observedRoute(debugType,team);
+    return units.observedRoute(debugType,gameMode==Mode::Survival ? Team::Red : team);
 }
 void Game::drawFlow() const {
     auto route=debugRoute();

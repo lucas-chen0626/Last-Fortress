@@ -6,6 +6,7 @@ namespace survivalConfig {
 constexpr int regularStart=30, waveStop=240, end=270; // Simulation seconds.
 // [平衡] 存活上限｜紅方殭屍達上限時暫緩自動生成，手動指令仍可超額。
 constexpr int maxAlive=1200;
+constexpr int respawnSeconds=10, respawnRings=8;
 // [平衡] 一般生成｜起始速率（隻／秒）、每分鐘增加的速率（隻／秒）。從 regularStart 連續線性成長。
 constexpr double initialRate=1, ratePerMinute=.5;
 constexpr Cell base{46,46};
@@ -37,7 +38,11 @@ public:
     bool tick(); // True only on the transition to settlement.
     void pause(bool value) { if(!settled()) paused_=value; }
     bool paused() const { return paused_; }
-    bool settled() const { return ticks>=survivalConfig::end*config::hz; }
+    enum class Result { Running, Victory, Defeat };
+    Result result() const { return outcome; }
+    bool settled() const { return outcome!=Result::Running; }
+    bool playerAlive() const { return army.player(Team::Blue)!=nullptr; }
+    double respawnRemaining() const { return std::max(0,respawnAt-ticks)/config::hz; }
     double elapsed() const { return ticks/config::hz; }
     double remaining() const { return survivalConfig::end-elapsed(); }
     int currentWave() const { return wave; }
@@ -54,6 +59,8 @@ private:
     SpawnScheduler waveJobs;
     std::mt19937 rng;
     std::vector<int> directions;
+    Result outcome=Result::Running;
+    int respawnAt=0;
     int ticks=0,wave=0,regularCount=0,waveCount=0;
     size_t nextZone=0;
     double credit=0;

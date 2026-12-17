@@ -29,6 +29,7 @@ private:
     void handle(const ALLEGRO_EVENT& event);
     void consoleKey(int key);
     void tick();
+    int toolAt(Vec2 p) const;
     void paint();
     void cancelBuild();
     bool buildKey(int key);
