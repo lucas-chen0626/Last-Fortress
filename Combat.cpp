@@ -229,6 +229,18 @@ std::shared_ptr<Route> Units::routeFor(const Unit& unit,Order order,Vec2 point,T
     routes.push_back(r);
     return r;
 }
+void Units::prepareSiege(Team team) {
+    const auto scene=bodies();
+    // Use the same keys as a real siege order without inserting a unit.
+    Unit profile{};
+    profile.team=team;
+    for(auto type:{UnitType::NormalZombie,UnitType::HeavyZombie,UnitType::BossZombie}) {
+        profile.type=type;
+        auto route=routeFor(profile,Order::Siege,{},{});
+        route->keepWarm=true;
+        refreshRoute(*route,scene);
+    }
+}
 bool Units::setPlayerWeaponShape(UnitId id,size_t slot,DamageShape shape) {
     auto u=find(id);
     if(!u || u->type!=UnitType::Player || slot>=u->loadout.size()) return false;
@@ -287,7 +299,7 @@ bool Units::command(const std::set<UnitId>& ids,Order order,Vec2 point,TargetId 
         u->route=r;
         u->target=target ? target->center : point;
     }
-    navStatus=missingObjective ? "F needs an enemy Base, Player or Turret" :
+    navStatus=missingObjective ? "Siege needs an enemy Base, Player or Turret" :
               accepted ? "Route ready" : "Unreachable order";
     return accepted;
 }

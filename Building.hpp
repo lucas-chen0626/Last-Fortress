@@ -62,6 +62,7 @@ public:
     void requestRemoval() { life.current = 0; }
     Team team;
     Vitality life;
+    int paidPrice=0; // Map setup, Sandbox and unlimited builds pay zero.
     double cooldown=0;
     TargetId enemy;
     Vec2 facing{1,0};

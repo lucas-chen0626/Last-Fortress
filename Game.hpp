@@ -4,6 +4,7 @@
 #include "BuildingVisual.hpp"
 #include "FieldVisual.hpp"
 #include "Units.hpp"
+#include "Survival.hpp"
 #include <set>
 #include "BuildingManager.hpp"
 #include <allegro5/allegro_font.h>
@@ -15,11 +16,18 @@
 
 class Game {
 public:
-    Game();
+    enum class Mode { Survival, Sandbox };
+    explicit Game(Mode mode=Mode::Survival);
+    std::optional<Mode> restart() const { return nextMode; }
+    const Survival& survival() const { return match; }
+    Economy& economy() { return units.economy; }
+    const Economy& economy() const { return units.economy; }
+    bool setKillReward(UnitId id,int amount) { return units.setKillReward(id,amount); }
     ~Game();
     void run();
 private:
     void handle(const ALLEGRO_EVENT& event);
+    void consoleKey(int key);
     void tick();
     void paint();
     void cancelBuild();
@@ -54,6 +62,16 @@ private:
     Map map;
     BuildingManager buildings{map};
     Units units{map,buildings};
+    Spawner spawner{map,units};
+    SpawnScheduler spawnJobs{spawner};
+    Survival match{spawner,units};
+    Mode gameMode;
+    std::optional<Mode> nextMode;
+    void drawClock() const;
+    void reportSpawn(SpawnProgress progress);
+    bool typing=false;
+    std::string input,spawnMessage;
+    double messageUntil=0;
     std::set<UnitId> selectedUnits;
     std::optional<Vec2> selectionStart;
     bool showAttacks=true, showBodies=true, showRadii=false, showGoals=true;

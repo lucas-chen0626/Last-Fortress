@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "BuildingManager.hpp"
+#include "Economy.hpp"
 #include "FlowField.hpp"
 #include <set>
 #include <random>
@@ -35,6 +36,7 @@ struct Route {
     std::vector<CombatBody> goals;
     double sampledAt=0;
     std::uint64_t generation=0;
+    bool keepWarm=false;
 };
 struct QueuedOrder { Order order; Vec2 destination; };
 enum class Behavior { Horde, Wander };
@@ -84,6 +86,10 @@ public:
     Units(Map& map, BuildingManager& buildings) : map(map), buildings(buildings) {}
     const std::vector<Unit>& all() const { return units; }
     UnitId spawn(UnitType type, Vec2 point,Team team=Team::Blue,Behavior behavior=Behavior::Horde);
+    Economy economy;
+    void beginSurvival();
+    bool setKillReward(UnitId id,int amount);
+    bool demolish(BuildingId id,Team team);
     // Drain once per team. Combat kills only, independent of cleanup.
     std::uint64_t takeKillRewards(Team team);
     void move(UnitId id, Vec2 point);
@@ -99,6 +105,7 @@ public:
     const char* navigationStatus() const { return navStatus; }
     Units(const Units&) = delete;
     Units& operator=(const Units&) = delete;
+    void prepareSiege(Team team);
     void stop(UnitId id);
     void remove(UnitId id);
     void update(double dt);

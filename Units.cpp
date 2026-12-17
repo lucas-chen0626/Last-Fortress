@@ -279,9 +279,10 @@ void Units::update(double dt) {
     if (!(dt>0) || !std::isfinite(dt)) return;
     now+=dt;
     auto scene=bodies();
-    routes.erase(std::remove_if(routes.begin(),routes.end(),[](const auto& route){return route.use_count()==1;}),routes.end());
+    routes.erase(std::remove_if(routes.begin(),routes.end(),[](const auto& route){return !route->keepWarm && route.use_count()==1;}),routes.end());
     refreshNavigation(scene);
     resolveCombat(dt,scene);
+    if(!economy.sandbox()) economy.add(static_cast<Economy::Amount>(takeKillRewards(Team::Blue)));
     std::vector<Vec2> before;
     const double maxTravel=std::min(config::pushSpeed*dt,config::maxPushStep);
     std::vector<double> budget(units.size(),maxTravel);
@@ -382,13 +383,41 @@ void Units::apply(const Plan& plan) {
 bool Units::canPlace(BuildingType t,Cell a,Team team) const {
     if (!buildings.canPlace(t,a) || (isGate(t) && !buildings.hasGateSupports(a,team))) return false;
     const auto& info=buildingTemplate(t);
-    return planChange(a,info.size,info.blocksMovement).has_value();
+    return economy.canAfford(info.buildPrice) && planChange(a,info.size,info.blocksMovement).has_value();
 }
+void Units::beginSurvival() {
+    pendingRewards={};
+    economy.reset(false);
+}
+
+bool Units::setKillReward(UnitId id,int amount) {
+    auto unit=find(id);
+    if(!unit || amount<0) return false;
+    unit->life.reward=amount;
+    return true;
+}
+
+bool Units::demolish(BuildingId id,Team team) {
+    auto b=buildings.find(id);
+    if(!b || b->type()==BuildingType::Base || b->team!=team ||
+       (!economy.sandbox() && team!=Team::Blue)) return false;
+    auto refund=Economy::Amount(b->paidPrice)*balance::refundPercent/100;
+    if(!buildings.remove(id)) return false;
+    economy.add(refund);
+    return true;
+}
+
 bool Units::place(BuildingType t,Cell a,Team team) {
     if (!buildings.canPlace(t,a) || (isGate(t) && !buildings.hasGateSupports(a,team))) return false;
     const auto& info=buildingTemplate(t);
+    if(!economy.canAfford(info.buildPrice)) return false;
     auto plan=planChange(a,info.size,info.blocksMovement);
-    if (!plan || !buildings.place(t,a,team)) return false;
+    if(!plan) return false;
+    auto id=buildings.place(t,a,team);
+    if(!id) return false;
+    auto before=economy.balance();
+    economy.spend(info.buildPrice);
+    buildings.find(id)->paidPrice=int(before-economy.balance());
     apply(*plan);
     return true;
 }

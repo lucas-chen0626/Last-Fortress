@@ -32,13 +32,13 @@ if not defined vsdir (
 call "%vsdir%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 >nul || exit /b 1
 pushd build
 set "flags=/nologo /std:c++17 /EHsc /utf-8 /W4 /MD %optimization%"
-cl %flags% ..\Combat.cpp ..\FlowField.cpp ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\CombatTests.cpp ..\FlowTests.cpp ..\RadixHeapTests.cpp ..\UnitTests.cpp ..\tests.cpp /Fe:%logic% || exit /b 1
+cl %flags% ..\Survival.cpp ..\Spawner.cpp ..\Combat.cpp ..\FlowField.cpp ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\EconomyTests.cpp ..\SurvivalTests.cpp ..\SpawnerTests.cpp ..\CombatTests.cpp ..\FlowTests.cpp ..\RadixHeapTests.cpp ..\UnitTests.cpp ..\tests.cpp /Fe:%logic% || exit /b 1
 %logic% || exit /b 1
 if /i "%~1"=="asan" (
     popd
     exit /b 0
 )
-cl %flags% /external:I"%sdk%\include" /external:W0 ..\Combat.cpp ..\FlowField.cpp ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\Game.cpp ..\BuildingVisual.cpp ..\FieldVisual.cpp ..\main.cpp /Fe:LastFortress.exe /link /LIBPATH:"%sdk%\v143\x64\lib" allegro.lib allegro_primitives.lib allegro_font.lib allegro_image.lib user32.lib || exit /b 1
+cl %flags% /external:I"%sdk%\include" /external:W0 ..\Survival.cpp ..\Spawner.cpp ..\Combat.cpp ..\FlowField.cpp ..\Units.cpp ..\BuildingManager.cpp ..\Building.cpp ..\Map.cpp ..\Camera.cpp ..\Game.cpp ..\BuildingVisual.cpp ..\FieldVisual.cpp ..\main.cpp /Fe:LastFortress.exe /link /LIBPATH:"%sdk%\v143\x64\lib" allegro.lib allegro_primitives.lib allegro_font.lib allegro_image.lib user32.lib || exit /b 1
 for %%a in (allegro allegro_primitives allegro_font allegro_image) do copy /y "%sdk%\v143\x64\bin\%%a-5.2.dll" . >nul || exit /b 1
 for %%d in ("Last_Fortress_Base_3_Assets" "armed_character_sprites\idle" "armed_character_sprites\walk" "armed_character_sprites\attack" "armed_character_sprites\hurt" "armed_character_sprites\death" "Last_Fortress_MG_19_Assets" "Last_Fortress_Cannon_21_Assets(1)" "Last_Fortress_Flame_20_Assets" "Last_Fortress_Rail_21_Assets(1)" "Last_Fortress_Electric_Trap_6_Assets(1)" "Last_Fortress_Stone_Wall_5_Assets_v4" "Last_Fortress_Wood_Wall_5_Assets_v4" "GatePanels" "Last_Fortress_Zombie_A_25_Assets" "Last_Fortress_Zombie_B_25_Assets" "Last_Fortress_Zombie_C_25_Assets" "Last_Fortress_Zombie_D_35_Assets\sprites" "Last_Fortress_Zombie_D_35_Assets\effects") do (
     if not exist "assets\%%~d" mkdir "assets\%%~d" || exit /b 1

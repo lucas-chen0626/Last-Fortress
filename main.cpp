@@ -11,8 +11,12 @@ int main() {
         if (!al_init_font_addon()) throw std::runtime_error("Cannot initialize font addon");
         if (!al_install_keyboard()) throw std::runtime_error("Cannot install keyboard");
         if (!al_install_mouse()) throw std::runtime_error("Cannot install mouse");
-        Game game;
-        game.run();
+        std::optional<Game::Mode> mode=Game::Mode::Survival;
+        while(mode) {
+            Game game(*mode);
+            game.run();
+            mode=game.restart();
+        }
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         status = 1;

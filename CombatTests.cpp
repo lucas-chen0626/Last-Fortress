@@ -150,7 +150,7 @@ void electricTrap() {
     const auto& data=buildingTemplate(B::ElectricTrap);
     const auto& w=data.weapon;
     assert(w.damage>0 && w.area.kind==AttackShape::Circle && !isTower(B::ElectricTrap));
-    assert(!data.blocksMovement && data.buildPrice==1 && data.reward==0);
+    assert(!data.blocksMovement && data.buildPrice>0 && data.reward==0);
     auto id=s.buildings.place(B::ElectricTrap,{70,70});
     auto ally=s.units.spawn(U::NormalZombie,{70.5,70.5});
     assert(id && ally && s.map.isWalkable({70,70}));
@@ -201,8 +201,9 @@ void areaCombat() {
     for(int i=0;i<6;++i) assert(s.units.spawn(U::NormalZombie,{75.5+i*.85,71},Team::Red));
     s.tick();
     auto b=s.buildings.find(wall);
-    assert(b->hp()==b->maxHP()-25);
-    for(auto& u:s.units.all()) assert(u.hp()==u.life.maximum-25);
+    const auto damage=buildingTemplate(B::PiercingTower).weapon.damage;
+    assert(b->hp()==b->maxHP()-damage);
+    for(auto& u:s.units.all()) assert(u.hp()==u.life.maximum-damage);
     // Both sides fire on the lethal tick. The victim still deals its hit.
     World duel;
     auto tower=duel.buildings.place(B::CannonTower,{70,70});

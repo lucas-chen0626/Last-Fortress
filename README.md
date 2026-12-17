@@ -4,9 +4,104 @@ C++ / Allegro RTS survival game — Final Project
 
 [Double Radix Heap 逐段解說與流場效能驗證](bench/DoubleRadixHeap.md)
 
+## 遊戲平衡速查
+
+在編輯器用 Ctrl + Shift + F 搜尋 `[平衡]`（關閉正規表示式），可定位各組參數的中文註解。修改後執行 `.\build.cmd`。表格列的順序對應程式內的類型，請直接修改欄位值並保留順序。
+
+| 想調整的項目 | 修改位置 |
+|---|---|
+| 初始資金、拆除退款、遊蕩擊殺倍率 | [Balance.hpp](Balance.hpp#L58) |
+| 各體型 HP、護甲、速度、推擠權重、單隻獎勵與攻擊數值 | [單位表](Balance.hpp#L77) · [近戰射程容錯](Balance.hpp#L17) |
+| 玩家三把武器 | [玩家武器表](Balance.hpp#L66) |
+| 建造價格、牆門耐久、基地、陷阱 | [建築表](Balance.hpp#L97) · [木牆與木門](Balance.hpp#L115) |
+| 四塔傷害、攻速、射程、傷害形狀 | [正式砲塔](Balance.hpp#L108) · [火焰塔射程](Balance.hpp#L24) |
+| 破牆傾向、攻城目標成本 | [攻城權重](Balance.hpp#L28) |
+| 準備期、局長、存活上限、一般生成速率 | [Survival.hpp](Survival.hpp#L5) |
+| 各波時刻、數量、方向數、批量、間隔、兵種比例 | [波次表](Survival.hpp#L20) |
+| 八區位置、尺寸、失敗上限、全域混編比例 | [生成區](Spawner.hpp#L16) · [混編權重](Spawner.hpp#L36) |
+| 遊蕩、不可達緩衝、推擠及開關門範圍 | [Config.hpp](Config.hpp#L18) |
+
+## 正式生存局
+
+執行 `.\build.cmd` 後啟動 `.\build\LastFortress.exe`。預設正式局使用現有地形，中央預置藍方 4×4 Base，並選取旁邊的 Player。建造、選取、攻擊與測試工具可照常使用。
+
+| 按鍵 | 行為 |
+|---|---|
+| Space | 暫停或繼續整場模擬，包括戰鬥、一般生成、波次及手動任務 |
+| F5 | Survival 重新開始。Sandbox 則保留目前地形、建築與單位，清除未完成的生成任務，改用正式計時和初始資金 |
+| F6 | 捨棄目前進度，開啟沒有自動生成的空白 Sandbox |
+| Esc | 先取消輸入或建造模式，否則離開遊戲 |
+
+輸入列開啟時，按鍵只用於輸入。下方顯示已過時間、剩餘時間、已觸發波次、下一波時刻與方向、存活敵人數。波次方向在開局及前一波觸發時抽好，同一波方向不重複。
+
+| 時刻 | 事件 |
+|---|---|
+| 0:00 | 30 秒準備，預建紅方三種體型的攻城流場 |
+| 0:30 | 啟動一般生成，第一波 200 隻、1 個方向 |
+| 1:30 | 第二波 400 隻、2 個方向 |
+| 2:30 | 第三波 600 隻、3 個方向 |
+| 3:30 | 第四波 800 隻、4 個方向 |
+| 4:00 | 取消剩餘波次任務。一般生成與既有敵人繼續運作 |
+| 4:30 | 觸發一次結算，顯示 TIME UP，凍結本局。未加入基地毀滅提前判負規則 |
+
+一般生成從北方順時針輪替，每秒速率為 1 加上自 0:30 起經過的分鐘數乘 0.5，逐 Tick 累積名額。每波預設立即放出 8 隻，之後每 0.1 秒至多 8 隻，為所有選定方向的合計。波次和一般生成共用紅方存活上限 1,200，包含手動生成的四種紅方殭屍。額滿時暫緩波次，不扣掉未生出的數量，一般生成不積欠額外名額。手動生成可超過上限，供測試使用。
+
+### 設定與 UI 介面
+
+- [Survival.hpp](Survival.hpp) 的 `survivalConfig` 集中管理出生位置、起訖秒數、速率、存活上限和波次表。每列依序是觸發秒數、總數、方向數、每批數量、間隔秒數、抽樣權重。改某一列的 `spawnConfig::defaultMix` 為 `{0, 10, 30, 60}`，該波就以 Boss、Heavy、Fast、Normal 各 0、10、30、60 的權重抽樣。一般生成可獨立修改 `regularMix`。
+- [Survival.cpp](Survival.cpp) 接收每個模擬 Tick，`tick()` 只在結算當次回傳 true。由 Game 呼叫一次即可，UI 使用 `game.survival()` 取得唯讀狀態，不自行推進時間。
+- `elapsed()`、`remaining()` 單位為秒，`currentWave()` 在準備期為 0。`nextWaveTime()` 是從開局起算的秒數，沒有下一波時為空。`nextDirections()` 回傳 `spawnConfig::zones` 的索引。另提供 `alive()`、`paused()`、`settled()`、`regularRate()`、`regularSpawned()`、`waveSpawned()`、`wavePending()`。
+
+## 金錢、建造及拆除
+
+正式局初始 **1,600 元**，畫面下方顯示餘額與目前選用的建築價格。按 B 或 V 查看快捷鍵和價格。Sandbox 免費建造，想測自訂堡壘時，先在 Sandbox 擺好藍方 Base、Player 和防線，再按 F5 開始計時。轉入正式局時會沿用現場配置，不會自動補放 Base 或 Player，也不會帶入先前的金錢、無限模式或未領獎勵。
+
+- Enter 輸入 `money` 切換無限金錢，`money 10000` 增加 10,000 元。指定金額需為正整數。無限模式保留真實餘額與擊殺收入。
+- 建造成功才扣款，牆筆刷逐格扣款、跳過非法格。錢不夠下一格時停止，補錢後需重新按下左鍵。
+- F 再點己方建築，或選取後按 Delete，退還實付價格的 50%，整數無條件捨去。Base 禁止主動拆除。開局預置、Sandbox 和無限模式建築實付為零。戰鬥摧毀無退款。
+- 正式局藍方擊殺普通、快速、重型、Boss 分別取得 1、2、4、10 元，遊蕩版乘 3。Player、砲塔與陷阱共用戰鬥死亡結算。測試模型原有的非零獎勵也會照常計入。
+
+### UI、商店與卡牌共用介面
+
+使用 `auto& cash = game.economy();` 取得同一帳戶的參考。金額為整數，請勿複製帳戶另行扣款。
+
+| 介面 | 用途 |
+|---|---|
+| `cash.balance()`、`cash.infinite()`、`cash.sandbox()` | 查詢餘額及模式 |
+| `Economy::price(BuildingType::CannonTower)` | 查詢建築定價 |
+| `cash.canAfford(price)`、`cash.spend(price)` | 檢查購買資格，交易成功時扣款。金額為負或餘額不足回傳 false。免費模式不扣款 |
+| `cash.add(amount)` | 增加金錢，拒絕負數與溢位 |
+| `game.setKillReward(unitId, amount)` | 覆寫場上單位的最終擊殺獎勵，無效 ID 或負值回傳 false |
+
+玩家建造走 `Units::place`，成功後自動扣款並記錄 `Building::paidPrice`，UI 無需再扣一次。拆除走 `Units::demolish`。地圖初始化使用的底層 `BuildingManager::place` 不處理金錢。調整 [Balance.hpp](Balance.hpp) 中的 `balance::startingMoney`、`refundPercent`、`units`、`wanderRewardMultiplier`、`buildings` 及 `combat::wallMultiplier` 後重新編譯。
+
+## Sandbox 屍潮生成
+
+空白 Sandbox 請先放一座藍方 Base。按 **Enter** 開啟輸入列，輸入英文指令，再按 **Enter** 送出。Backspace 刪字，Esc 取消。輸入期間停用操作熱鍵及滑鼠操作，戰鬥照常進行。底部顯示「實際生成 / 請求數量」8 秒。
+
+| 指令 | 結果 |
+|---|---|
+| `spawn normal 200` | 八區各 25 隻普通殭屍 |
+| `spawn heavy 100 N` | 北方嘗試放置 100 隻重型。空白 16×16 區一次最多 81 隻 |
+| `spawn mixed 800 all` | 八區各抽 100 隻混編 |
+| `spawn normal 500 mouse 30 30` | 送出時的滑鼠地圖位置為中心，寬高各 30 格。游標須離開工具列 |
+| `spawn boss 10 20 40 15 15` | 世界座標 (20, 40) 為中心，寬高各 15 格 |
+| `spawn fast 200 NE 12 12` | 東北方 12×12 格內生成快速殭屍 |
+| `spawn mixed 400 N batch 8 interval 0.1` | 北方每 0.1 秒最多 8 隻，累計 400 隻混編 |
+| `spawn normal 800 all batch 20 interval 0.25` | 八方向合計每 0.25 秒最多 20 隻，累計 800 隻 |
+| `spawn boss 20 mouse 16 16 batch 1 interval 0.5` | 固定在送出時的滑鼠位置附近，每 0.5 秒嘗試放 1 隻 Boss |
+
+- 種類為 normal、fast、heavy、boss 或 mixed。單次指令接受 1～5,000 隻，這是輸入保護上限，非流暢運作保證。
+- 位置可填 N、NE、E、SE、S、SW、W、NW、all、mouse 或 X Y，大小寫皆可。省略位置等同 all，餘數從北順時針分配。寬高需成對輸入，可用小數，預設 16×16 格。
+- 不加參數時只生成一次。加 `batch` 或 `interval` 會立即生成首批，之後依模擬時間持續生成。只填 `batch` 時預設間隔 0.1 秒，只填 `interval` 時每批 1 隻。兩個參數順序不限，間隔至少 1 Tick。多方向的餘數輪流分配。
+- 可連續輸入多筆任務，包含相同區域。底部 Jobs 為進行中的任務數，Left 為總剩餘數。每批只扣實際成功數量，最後一批不超過剩餘數。連續 20 批完全無法放置時停止該任務並回報實際數量。
+- 一律生成紅方 Horde，與工具列的陣營及遊蕩模式無關。生成後整批下達攻城指令。若當下沒有藍方 Base、Player 或防禦塔，殭屍會待命。補上目標後切到紅方，選取殭屍按 X。
+- [Spawner.hpp](Spawner.hpp) 的 `spawnConfig::zones` 以 X、Y 各取 9、48、87 並排除中心。調整 `width`、`height` 可修改預設範圍，`defaultInterval` 和 `maxEmptyBatches` 控制預設間隔與連續空批上限，`defaultMix` 的抽樣權重預設普通 60、快速 25、重型 14、Boss 1。修改後重新建置。
+- 區域需容納完整碰撞圓。遇到地圖邊界、障礙、既有單位或建築（含開門與陷阱）可能少生。分批任務將缺額併入剩餘總數，下一批依原本的區域清單重新分配。
+
 ## 戰鬥 Sandbox（Phase 2.3.1）
 
-地圖為 **96×96** 格，沿用原測試障礙，擴充區為空地。沒有生成分區。導航間距 0.5 格，每張網格 193×193，共 37,249 節點。地圖尺寸在 [Config.hpp](Config.hpp) 的 `columns` 和 `rows`。舊階段的地圖尺寸與效能紀錄保留當時設定。
+地圖為 **96×96** 格，沿用原測試障礙，擴充區為空地。八個測試生成區只供指令使用，不限制建造或移動。導航間距 0.5 格，每張網格 193×193，共 37,249 節點。地圖尺寸在 [Config.hpp](Config.hpp) 的 `columns` 和 `rows`。舊階段的地圖尺寸與效能紀錄保留當時設定。
 
 在專案根目錄執行 `.\build.cmd` 建置並跑邏輯回歸，再執行 `.\build\LastFortress.exe` 開始試玩。`.\build.cmd asan` 可另跑 MSVC AddressSanitizer 邏輯測試。
 
@@ -35,7 +130,7 @@ C++ / Allegro RTS survival game — Final Project
 | H | 切換本方 Player 與所選單位的橘色攻擊圈（預設關）。半徑是自身碰撞半徑加實際武器射程，敵人外緣碰到圈即進入射程。 |
 | D | 切換右上角武器與單位屬性（預設開）。混選時優先顯示目前流場體型的第一隻，按 [ 輪換體型。 |
 | A → 左鍵點地面 | A-move 到指定地點，途中交戰，之後繼續。右鍵地面始終下純移動指令。 |
-| F → 左鍵 | 拆除目前陣營的一座建築（含 Base）。游標移到任一占地格時，紅框標出整座建築。空地或敵方建築不會被拆除，可重新點選。右鍵或 Esc 取消。 |
+| F → 左鍵 | 拆除己方非 Base 建築，正式局限藍方。游標移到任一占地格時，紅框標出整座建築。空地或敵方建築不會被拆除，可重新點選。右鍵或 Esc 取消。 |
 | X | 對所選隊伍下 A-move，由同一套導航在敵方 Base、Player、四種正式塔及測試 Turret 中選終點。 |
 | T | 停止目前指令並清空後續移動點，回到待機；射程內有敵人仍可開火。 |
 | P、[ | 切換流場顯示、輪換八種單位模板。優先顯示所選單位的場，標題顯示陣營、指令與目的地或目標 ID。 |
@@ -98,7 +193,7 @@ Boss 的流場終點為 1.10 格、實際射程為 1.25 格。其餘近戰的流
 | `radius`、`separation` | 碰撞及柔性分離半徑（格），前者決定出生合法性、固定障礙與導航體型，後者影響單位間推擠 |
 | `speed`、`weight` | 速度（格／秒）與推擠相對權重（無單位），權重越高越難被推動 |
 | `maxHP`、`armor` | 生命上限（點）、每次命中固定減傷（點） |
-| `reward`、`buildPrice` | 擊殺獎勵與建造價格（資源點），目前只累計獎勵，放置不扣款 |
+| `reward`、`buildPrice` | 擊殺獎勵與建造價格，單位為元 |
 | `size`、`blocksMovement`、`canToggle` | 正方形邊長（格）、初始是否阻擋通行、能否開關。僅 Gate 可切換 |
 | `damage`、`range`、`interval` | 每次每個命中目標的原始傷害（點）、雙方外緣間射程（格）、兩次攻擊最短間隔（秒） |
 | `area`、`flowRange` | 命中形狀及尺寸（格、度）、指定攻擊或 X 建立攻擊終點時的外緣距離（格） |
@@ -123,22 +218,22 @@ Boss 的流場終點為 1.10 格、實際射程為 1.25 格。其餘近戰的流
 - [Config.hpp](Config.hpp) 的 `maxQueuedOrders` 控制待執行上限，`flowGraceSeconds` 控制不可達緩衝，`pushPasses`、`pushSpeed` 和 `maxPushStep` 控制共用推擠。
 - [Units.cpp](Units.cpp) 的 `collectPushNeighbors` 在每 Tick 主動移動後建立分區。分區邊長為 `2 × (最大 separation + maxPushStep)`，目前為 3 格。每隻單位檢查本區和周圍八區，預留雙方可能的位移，依原單位索引順序處理。各輪推擠共用候選清單，每次仍以當前位置判定接觸。調整體型或推擠上限時無需另改分區大小。
 
-| 建築 | 工具按鈕 | 占地 | HP | 護甲 | 通行 | 傷害／射程／間隔 |
-|---|---|---|---:|---:|---|---|
-| StoneWall | StoneWall | 1×1 | 100 | 0 | 阻擋 | 無 |
-| WoodWall | WoodWall | 1×1 | 100 | 0 | 阻擋 | 無 |
-| StoneGate | StoneGate | 1×1 | 100 | 0 | 預設關閉，Z 開／C 關，R 單門 | 無 |
-| WoodGate | WoodGate | 1×1 | 100 | 0 | 預設關閉，Z 開／C 關，R 單門 | 無 |
-| Electric Trap | Elec Trap | 1×1 | 100 | 0 | 可通行 | 20／半徑 1.5 格／1 秒 |
-| Machine Gun Tower | MG Tower | 2×2 | 180 | 1 | 阻擋 | 8／6／0.25 |
-| Cannon Tower | Cannon | 2×2 | 220 | 2 | 阻擋 | 45／8／1.5 |
-| Flame Tower | Flame | 2×2 | 200 | 1 | 阻擋 | 14／4／0.4 |
-| Piercing Tower | Piercing | 2×2 | 200 | 1 | 阻擋 | 25／7／0.9 |
-| Base | Base | 4×4 | 450 | 3 | 阻擋 | 無 |
-| 測試方塊 | 2x2、3x3、4x4 | 2、3、4 格邊長 | 200、300、400 | 0 | 阻擋 | 無 |
-| 測試 Turret | Turret | 2×2 | 180 | 0 | 阻擋 | 18／6／0.75 |
+| 建築 | 工具按鈕 | 占地 | HP | 護甲 | 通行 | 傷害／射程／間隔 | 價格 |
+|---|---|---|---:|---:|---|---|---:|
+| StoneWall | StoneWall | 1×1 | 100 | 0 | 阻擋 | 無 | 4 |
+| WoodWall | WoodWall | 1×1 | 100 | 0 | 阻擋 | 無 | 2 |
+| StoneGate | StoneGate | 1×1 | 100 | 0 | 預設關閉，Z 開／C 關，R 單門 | 無 | 12 |
+| WoodGate | WoodGate | 1×1 | 100 | 0 | 預設關閉，Z 開／C 關，R 單門 | 無 | 8 |
+| Electric Trap | Elec Trap | 1×1 | 100 | 0 | 可通行 | 20／半徑 1.5 格／1 秒 | 30 |
+| Machine Gun Tower | MG Tower | 2×2 | 180 | 1 | 阻擋 | 26／6／0.14 | 80 |
+| Cannon Tower | Cannon | 2×2 | 220 | 2 | 阻擋 | 115／8／0.85 | 130 |
+| Flame Tower | Flame | 2×2 | 200 | 1 | 阻擋 | 40／4／0.2 | 90 |
+| Piercing Tower | Piercing | 2×2 | 200 | 1 | 阻擋 | 45／7／0.24 | 100 |
+| Base | Base | 4×4 | 450 | 3 | 阻擋 | 無 | 500 |
+| 測試方塊 | 2x2、3x3、4x4 | 2、3、4 格邊長 | 200、300、400 | 0 | 阻擋 | 無 | 20／40／60 |
+| 測試 Turret | Turret | 2×2 | 180 | 0 | 阻擋 | 18／6／0.75 | 60 |
 
-建築列依序為邊長、HP、阻擋、可切換、護甲、擊殺獎勵、建造價格、武器。Player 與全部正式建築的擊殺獎勵為 0，測試方塊（2×2、3×3、4×4）與測試 Turret 保留 5。`buildPrice` 暫定 1，僅提供資料與顯示，放置不扣款。正式塔和測試 Turret 由 `isTower(BuildingType)` 辨認，共用 X 選路的 `turretCost`。舊的 `Wall`、`Size1` 和 `Gate` 對應石牆及石門，`Trap` 對應 Electric Trap。
+建築列依序為邊長、HP、阻擋、可切換、護甲、擊殺獎勵、建造價格、武器。Player 與全部正式建築的擊殺獎勵為 0，測試方塊（2×2、3×3、4×4）與測試 Turret 保留 5。`buildPrice` 為正式局的建造單價。正式塔和測試 Turret 由 `isTower(BuildingType)` 辨認，共用 X 選路的 `turretCost`。舊的 `Wall`、`Size1` 和 `Gate` 對應石牆及石門，`Trap` 對應 Electric Trap。
 
 **Electric Trap** 可讓單位走過。冷卻完成後，只要有敵方單位或建築碰到陷阱中心的圓形範圍，就對範圍內每個敵人各結算一次傷害。友軍不觸發也不受傷。空場時保持就緒，敵人留在範圍內會在冷卻結束時再次觸發。陷阱不轉向、不鎖定目標，也不列入 X 的防禦塔策略目標。
 
@@ -214,13 +309,13 @@ Sandbox 選 Boss 生成。首擊立即砸地，持續接戰時在下一擊前 0.
 
 **擊殺獎勵。** 可讀取 `unit.life.reward` 或 `building.life.reward` 查詢已生成對象的價值。
 
-戰鬥命中造成死亡時，依攻擊方陣營累計一次。普通攻擊、AOE、砲塔及同歸於盡沿用同一結算。Debug 刪除和戰鬥外直接改血不計。經濟系統可於單位更新後呼叫 `units.takeKillRewards(Team::Blue)` 取出並清零藍方累計，紅方獨立。只有結算端應呼叫，介面重讀會取得 0。尚未串接金幣或商店。
+戰鬥命中造成死亡時，依攻擊方陣營累計一次。普通攻擊、AOE、砲塔及同歸於盡沿用同一結算。Debug 刪除和戰鬥外直接改血不計。正式局由 `Units::update` 自動呼叫 `takeKillRewards(Team::Blue)` 清零並存款。UI 只讀取帳戶餘額。
 
-**攻城選路。** 以下權重在 `Balance.hpp`。`wallMultiplier` 是攻擊導航規劃穿過敵方阻擋建築時的邊成本倍率，目前測試值為 1，規劃時穿越敵方可破壞阻擋的每步成本與空地相同；實際移動前仍須拆牆。先前測試值為 7。`baseCost / playerCost / turretCost` 是抵達對應終點的額外成本，預設 0／12／9；負值可排除該策略終點。改完重新建置。
+**攻城選路。** 以下權重在 `Balance.hpp`。`wallMultiplier` 是攻擊導航規劃穿過敵方阻擋建築時的邊成本倍率，目前為 0.9，使穿過可破壞建築的規劃成本比同長空地低 10%。實際通行仍需先拆除阻擋物。`baseCost / playerCost / turretCost` 是抵達對應終點的額外成本，預設 0／12／9；負值可排除該策略終點。改完重新建置。
 
 **資料流。** Game 將選取的 ID 和指令交給 Units。相容指令共用 Route，每個陣營與碰撞半徑可重用攻擊導航圖，Player 與小型近戰共用通行幾何但使用不同射程的距離場。普通移動使用實際障礙。攻擊場以多來源 Dijkstra 加總路徑與終點成本；基地外圈若緊貼可破壞建築，先計算破開外圈的成本，從牆外可站立的位置接回主距離場。實際位移始終經過原有碰撞與推擠。無路保留指令 2 秒；指定目標死亡即解除指令。移動目標的路線最多每 0.25 秒重新取樣一次，實際攻擊距離每 tick 檢查。
 
-Units 在同一份位置快照上收集單位與砲塔的攻擊，再套用各目標護甲與 HP，死亡特效只建立一次。BuildingManager 仍擁有建築，在週期末釋放占地並通知導航。Debug Delete 直接清理物件。Reward 保留數值，傷害即時生效。
+Units 在同一份位置快照上收集單位與砲塔的攻擊，再套用各目標護甲與 HP，死亡特效只建立一次。BuildingManager 仍擁有建築，在週期末釋放占地並通知導航。Delete 對建築套用主動拆除規則，對單位保留除錯移除功能。Reward 保留數值，傷害即時生效。
 
 **重跑驗證。** `CombatTests.cpp` 涵蓋同歸於盡、中心 AOE 與護甲、塔、移動目標、六場並存、權重改道、緊貼基地的牆、局部圖對全圖重建、完全不可達及期限內復通。`.\bench\CombatLoad.cmd` 會在完成正常建置後，用 /O2 量測 250 隻、150 棟、雙方各三體型時的同步下令、穩定模擬及地形變更。數據不含輸入與渲染。 原 64×64 地圖的一次 /O2 測量，兩隊首次下令合計 70.82 ms；穩定更新 120 筆的平均／P95／最大為 2.01／2.35／3.39 ms，地形變更更新 30 筆為 11.19／12.73／13.19 ms。此場景為兩隊行軍，尚未量測 250 隻全部進入射程時的戰鬥與畫面更新。
 

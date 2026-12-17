@@ -49,12 +49,19 @@ private:
         if(vk==VK_PROCESSKEY) vk=MapVirtualKeyW(k.MakeCode,MAPVK_VSC_TO_VK);
         if(vk==VK_SHIFT) vk=MapVirtualKeyW(k.MakeCode,MAPVK_VSC_TO_VK_EX);
         if(vk>='A' && vk<='Z') return ALLEGRO_KEY_A+static_cast<int>(vk-'A');
-        if(vk>='1' && vk<='3') return ALLEGRO_KEY_1+int(vk-'1');
-        if(vk>=VK_NUMPAD1 && vk<=VK_NUMPAD3) return ALLEGRO_KEY_1+int(vk-VK_NUMPAD1);
+        if(vk>='0' && vk<='9') return ALLEGRO_KEY_0+int(vk-'0');
+        if(vk>=VK_NUMPAD0 && vk<=VK_NUMPAD9) return ALLEGRO_KEY_PAD_0+int(vk-VK_NUMPAD0);
         switch(vk) {
+        case VK_RETURN: return ALLEGRO_KEY_ENTER;
+        case VK_BACK: return ALLEGRO_KEY_BACKSPACE;
+        case VK_SPACE: return ALLEGRO_KEY_SPACE;
+        case VK_DECIMAL: case VK_OEM_PERIOD: return ALLEGRO_KEY_FULLSTOP;
+        case VK_SUBTRACT: case VK_OEM_MINUS: return ALLEGRO_KEY_MINUS;
         case VK_LSHIFT: return ALLEGRO_KEY_LSHIFT;
         case VK_RSHIFT: return ALLEGRO_KEY_RSHIFT;
         case VK_TAB: return ALLEGRO_KEY_TAB;
+        case VK_F5: return ALLEGRO_KEY_F5;
+        case VK_F6: return ALLEGRO_KEY_F6;
         case VK_F11: return ALLEGRO_KEY_F11;
         case VK_ESCAPE: return ALLEGRO_KEY_ESCAPE;
         case VK_DELETE: return ALLEGRO_KEY_DELETE;

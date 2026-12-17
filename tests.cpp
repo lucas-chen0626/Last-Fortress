@@ -66,7 +66,7 @@ void testManager() {
         assert(map.walkRevision()==rev);
         for (auto type : {T::StoneWall,T::WoodWall,T::Size2,T::Size3,T::Size4,T::StoneGate,T::WoodGate,T::ElectricTrap,T::Base,
                           T::Turret,T::MachineGunTower,T::CannonTower,T::FlameTower,T::PiercingTower}) {
-            assert(buildingTemplate(type).buildPrice==1);
+            assert(buildingTemplate(type).buildPrice>0);
             int side=buildingTemplate(type).size;
             Cell a{map.width()-side,map.height()-side};
             auto id=manager.place(type,a);
@@ -161,7 +161,13 @@ void testFieldArt() {
     assert(outside(28,20)==North);
     assert(!b.wallAt({-1,0},Team::Blue));
 }
+void testEconomy();
+void testSurvival();
+void testSpawner();
 int main() {
+    testEconomy();
+    testSurvival();
+    testSpawner();
     testFieldArt();
     testRadixHeap();
     testCombat();
