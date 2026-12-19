@@ -1,6 +1,9 @@
 ﻿#pragma once
 #include "BuildingManager.hpp"
 #include "Economy.hpp"
+#include "CardSystem.hpp"
+#include "ShopSystem.hpp"
+#include "SoundCue.hpp"
 #include "FlowField.hpp"
 #include <set>
 #include <random>
@@ -45,7 +48,12 @@ struct WanderState {
     std::minstd_rand random;
     double moveLeft=0, turnLeft=0, stalled=0;
 };
+struct BurnState {
+    double remaining=0, untilTick=1, damage=0;
+    Team attacker=Team::Blue;
+};
 struct Unit {
+    BurnState burn;
     std::optional<WanderState> wander;
     UnitId id;
     UnitType type;
@@ -70,8 +78,9 @@ struct Unit {
     std::vector<Weapon> loadout; // Only Players copy the templates at spawn.
     size_t weaponSlot=0;
     std::array<double,std::size(balance::playerWeapons)> cooldowns{}; // NPCs only use slot 0.
-    const Weapon& currentWeapon() const {
-        return type==UnitType::Player ? loadout[weaponSlot] : weapon(type);
+    double shopRangeMultiplier=1.;
+    Weapon currentWeapon() const {
+        return type==UnitType::Player ? shopConfig::scaleRange(loadout[weaponSlot],shopRangeMultiplier) : weapon(type);
     }
     double currentFlowRange() const {
         return type==UnitType::Player ? currentWeapon().range : flowRange(type);
@@ -87,6 +96,20 @@ public:
     const std::vector<Unit>& all() const { return units; }
     UnitId spawn(UnitType type, Vec2 point,Team team=Team::Blue,Behavior behavior=Behavior::Horde);
     Economy economy;
+    CardSystem cards;
+    ShopSystem shop;
+    bool buyShopItem(ShopItem item);
+    Weapon buildingWeapon(const Building& b) const {
+        auto attack=buildingTemplate(b.type()).weapon;
+        if(b.team==Team::Blue && isTower(b.type())) {
+            attack.damage*=1+shopConfig::towerDamage*shop.level(ShopItem::TowerDamage);
+            attack=shopConfig::scaleRange(attack,1+shopConfig::towerRange*shop.level(ShopItem::TowerRange));
+        }
+        return attack;
+    }
+    double heroRangeMultiplier() const { return 1+shopConfig::heroRange*shop.level(ShopItem::HeroRange); }
+    std::size_t cardWeaponSlot() const;
+    bool chooseCard(std::size_t index);
     void beginSurvival();
     const Building* survivalBase() const { return buildings.find(baseId); }
     bool respawnPlayer(int searchRings);
@@ -105,6 +128,7 @@ public:
     const Route* observedRoute(UnitType type,Team team) const;
     bool command(const std::set<UnitId>& ids,Order order,Vec2 point={},TargetId object={});
     const std::vector<CombatEffect>& effects() const { return visuals; }
+    const std::vector<SoundCue>& soundCues() const { return soundEvents; }
     size_t firstNewEffect() const { return newEffectIndex; }
     const char* navigationStatus() const { return navStatus; }
     Units(const Units&) = delete;
@@ -152,7 +176,19 @@ private:
     }
     std::map<std::pair<Team,size_t>,NavigationGrid> attackGrids;
     std::vector<std::shared_ptr<Route>> routes;
+    void applyShopHero(Vitality& life);
+    void applyShopHeroRange(Unit& u);
+    void applyShopBuilding(Building& building);
+    std::array<double,3> shopCooldowns{};
+    std::array<double,3> skillCooldowns{}; // Beam, Ring, Wave
+    struct TravellingWave {
+        Vec2 origin,facing;
+        double range,age,width;
+        std::vector<TargetId> hit;
+    };
+    std::vector<TravellingWave> travellingWaves;
     std::vector<CombatEffect> visuals;
+    std::vector<SoundCue> soundEvents;
     size_t newEffectIndex=0;
     double now=0;
     NavigationGrid& graph(const Route& route);

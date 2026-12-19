@@ -52,7 +52,7 @@ public:
     BuildingId id() const { return identifier; }
     BuildingType type() const { return kind; }
     const Footprint& footprint() const { return area; }
-    double maxHP() const { return buildingTemplate(kind).maxHP; }
+    double maxHP() const { return life.maximum; }
     double hp() const { return life.current; }
     bool blocksMovement() const { return blocking; }
     BuildingState state() const { return life.current > 0 ? BuildingState::Alive : BuildingState::PendingRemoval; }

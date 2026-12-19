@@ -1,4 +1,5 @@
 #include "Units.hpp"
+#include "MenuLayout.hpp"
 #include <cassert>
 #include <chrono>
 #include <iostream>
@@ -859,8 +860,225 @@ void pursuit() {
     s.tick(600);
     assert(s.units.all().size()==1 && !s.units.all()[0].route);
 }
+void cardTests() {
+    CardSystem deck(7);
+    assert(!deck.update(39.99));
+    for(int i=1;i<=6;++i) {
+        assert(deck.update(i*40.));
+        assert(deck.pending() && deck.options().size()==3 && !deck.update(i*40.));
+        std::set<Card> unique;
+        for(auto card:deck.options()) assert(!deck.owned(card) && unique.insert(card).second);
+        auto card=deck.options().front();
+        assert(!deck.choose(3,1));
+        assert(deck.choose(0,1) && !deck.pending() && deck.owned(card));
+        for(std::size_t c=0;c<cardConfig::info.size();++c)
+            assert(deck.owned(static_cast<Card>(c))==(static_cast<Card>(c)==card));
+        if(cardConfig::info[static_cast<std::size_t>(card)].independent)
+            assert(deck.hasSkill(card));
+        else assert(deck.onWeapon(card,1) && !deck.onWeapon(card,0));
+        assert(!deck.update(i*40.));
+    }
+    deck.reset();
+    assert(deck.forceDraw() && !deck.forceDraw());
+    auto first=deck.options().front();
+    assert(deck.choose(0,0) && deck.owned(first));
+    assert(!deck.update(39.9) && deck.update(40)); // Cheat did not postpone scheduled draw.
+    assert(deck.choose(0,1) && !deck.owned(first));
+    for(int i=0;i<25;++i) {
+        assert(deck.forceDraw() && deck.options().size()==3);
+        auto next=deck.options().front();
+        assert(deck.choose(0,2));
+        for(std::size_t c=0;c<cardConfig::info.size();++c)
+            assert(deck.owned(static_cast<Card>(c))==(static_cast<Card>(c)==next));
+    }
+    assert(!deck.update(79.9) && deck.update(80));
+    auto grant=[](World& s,Card wanted,std::size_t slot=0) {
+        for(unsigned seed=0;seed<1000;++seed) {
+            s.units.cards=CardSystem(seed);
+            s.units.cards.update(40);
+            const auto& options=s.units.cards.options();
+            auto it=std::find(options.begin(),options.end(),wanted);
+            if(it!=options.end()) {
+                assert(s.units.cards.choose(std::size_t(it-options.begin()),slot));
+                return;
+            }
+        }
+        assert(false);
+    };
+    auto count=[](const World& s,CombatEffect::Kind kind) {
+        return std::count_if(s.units.effects().begin(),s.units.effects().end(),[&](const auto& e){ return e.kind==kind; });
+    };
+    for(auto card:{Card::Beam,Card::MultiShot,Card::Pierce,Card::Explosive,Card::Ricochet,Card::Ring,Card::Wave,Card::Burn}) {
+        World s;
+        assert(s.units.spawn(U::Player,{70,70}));
+        assert(s.units.spawn(U::HeavyZombie,{73,70},Team::Red,Behavior::Wander));
+        assert(s.units.spawn(U::HeavyZombie,{75.5,70},Team::Red,Behavior::Wander));
+        assert(s.units.spawn(U::HeavyZombie,{78,70},Team::Red,Behavior::Wander));
+        assert(s.units.spawn(U::HeavyZombie,{80.5,70},Team::Red,Behavior::Wander));
+        grant(s,card);
+        s.tick();
+        const SoundCue expected[]={SoundCue::Beam,SoundCue::MultiShot,SoundCue::Pierce,
+            SoundCue::Explosion,SoundCue::Ricochet,SoundCue::Ring,SoundCue::Wave,SoundCue::Burn};
+        const auto& cues=s.units.soundCues();
+        assert(std::count(cues.begin(),cues.end(),expected[static_cast<std::size_t>(card)])==1);
+        const auto& u=s.units.all();
+        auto spriteCount=[&](CardFx sprite) {
+            return std::count_if(s.units.effects().begin(),s.units.effects().end(),[&](const auto& e){return e.cardFx==sprite;});
+        };
+        if(card==Card::Beam) assert(spriteCount(CardFx::Beam)==1);
+        if(card==Card::MultiShot) assert(spriteCount(CardFx::MultiShot)==1 && spriteCount(CardFx::MultiRay)==5);
+        if(card==Card::Pierce) {
+            const double range=balance::playerWeapons[0].stats.range*cardConfig::pierceRangeMultiplier
+                +unitStats(U::Player).radius+unitStats(U::HeavyZombie).radius;
+            assert(spriteCount(CardFx::Pierce)==1 && (u[4].hp()<250)==(10.5<=range));
+        }
+        if(card==Card::Explosive) assert(spriteCount(CardFx::Explosion)==1);
+        if(card==Card::Ricochet) assert(spriteCount(CardFx::Ricochet)==3);
+        if(card==Card::Ring) assert(spriteCount(CardFx::Ring)==1 && spriteCount(CardFx::RingRay)==8);
+        if(card==Card::Wave) assert(spriteCount(CardFx::Wave)==3 && spriteCount(CardFx::WaveRay)==0);
+        switch(card) {
+        case Card::MultiShot: assert(count(s,CombatEffect::CardBullet)==5 && u[1].hp()<250); break;
+        case Card::Pierce: assert(u[1].hp()<250 && u[2].hp()<250); break;
+        case Card::Explosive:
+            assert(count(s,CombatEffect::CardExplosion)==1 &&
+                   (u[2].hp()<250)==(2.5<=cardConfig::explosionRadius+unitStats(U::HeavyZombie).radius));
+            break;
+        case Card::Ricochet: assert(count(s,CombatEffect::CardBullet)==4 && u[4].hp()<250); break;
+        case Card::Beam: assert(count(s,CombatEffect::BeamShot)==1 && u[2].hp()<250); break;
+        case Card::Ring: assert(count(s,CombatEffect::CardBullet)==8 && u[1].hp()<250); break;
+        case Card::Wave:
+            assert(count(s,CombatEffect::WaveShot)==3 && u[2].hp()==250);
+            s.tick(66);
+            assert(s.units.all()[2].hp()<250);
+            break;
+        case Card::Burn: assert(u[1].burn.remaining>0); break;
+        default: assert(false);
+        }
+    }
+    // Isolated heavy zombie: verify actual raw damage minus armor, not just effects.
+    for(auto card:{Card::Beam,Card::MultiShot,Card::Pierce,Card::Explosive,Card::Ricochet,Card::Ring,Card::Burn}) {
+        World s;
+        auto hero=s.units.spawn(U::Player,{70,70});
+        auto enemy=s.units.spawn(U::HeavyZombie,{74.5,70},Team::Red,Behavior::Wander);
+        assert(hero && enemy);
+        grant(s,card);
+        if(cardConfig::info[static_cast<std::size_t>(card)].independent)
+            assert(s.units.command({hero},Order::Move,{60,70})); // Isolate skill from ordinary gun.
+        s.tick();
+        double raw=9.*cardConfig::damageMultiplier;
+        if(card==Card::MultiShot) raw*=cardConfig::multiDamage;
+        if(card==Card::Beam) raw=cardConfig::skillDamage*cardConfig::beamDamage;
+        if(card==Card::Ring) raw=cardConfig::skillDamage;
+        assert(std::abs(s.units.all()[1].hp()-(250.-std::max(1.,raw-3.)))<1e-6);
+    }
+    // Isolate secondary damage from explosion and chain.
+    for(auto card:{Card::Explosive,Card::Ricochet}) {
+        World s;
+        assert(s.units.spawn(U::Player,{70,70}));
+        auto first=s.units.spawn(U::HeavyZombie,{74.5,70},Team::Red,Behavior::Wander);
+        auto second=s.units.spawn(U::HeavyZombie,{76.5,70},Team::Red,Behavior::Wander);
+        assert(first && second);
+        grant(s,card);
+        s.tick();
+        const double secondary=9.*cardConfig::damageMultiplier*cardConfig::secondaryDamage;
+        assert(std::abs(s.units.all()[2].hp()-(250.-std::max(1.,secondary-3.)))<1e-6);
+    }
+    {
+        World s;
+        auto hero=s.units.spawn(U::Player,{70,70});
+        assert(hero && s.units.spawn(U::NormalZombie,{73,70},Team::Red,Behavior::Wander));
+        grant(s,Card::Burn);
+        s.tick();
+        assert(s.units.moveGroup({hero},{60,70}));
+        s.tick(180);
+        const auto& enemy=s.units.all()[1];
+        assert(std::abs(enemy.hp()-(50.-9.*cardConfig::damageMultiplier-3.*9.*cardConfig::damageMultiplier*cardConfig::burnRate))<1e-6);
+        assert(enemy.burn.remaining<1e-6);
+    }
+    {
+        World s;
+        assert(s.units.spawn(U::Player,{70,70}));
+        assert(s.units.spawn(U::HeavyZombie,{73,70},Team::Red,Behavior::Wander));
+        grant(s,Card::MultiShot,1);
+        s.tick();
+        assert(count(s,CombatEffect::CardBullet)==0);
+        assert(s.units.switchWeapon(Team::Blue,1));
+        s.tick();
+        assert(count(s,CombatEffect::CardBullet)==5);
+    }
+    {
+        World s;
+        assert(s.units.spawn(U::Player,{70,70}));
+        assert(s.units.spawn(U::NormalZombie,{73,70},Team::Red,Behavior::Wander));
+        grant(s,Card::Burn);
+        s.tick();
+        assert(s.units.all()[1].burn.remaining>0);
+        double hp=s.units.all()[1].hp();
+        assert(s.units.cards.forceDraw());
+        assert(s.units.chooseCard(0) && !s.units.cards.owned(Card::Burn));
+        assert(s.units.all()[1].burn.remaining==0 && s.units.all()[1].hp()==hp);
+    }
+    {
+        World s;
+        auto hero=s.units.spawn(U::Player,{70,70});
+        assert(hero && s.units.spawn(U::HeavyZombie,{76,70},Team::Red,Behavior::Wander));
+        assert(s.units.spawn(U::HeavyZombie,{70,76},Team::Red,Behavior::Wander));
+        grant(s,Card::Wave);
+        assert(s.units.command({hero},Order::Move,{60,70}));
+        s.tick();
+        assert(s.units.all()[1].hp()==250 && s.units.all()[2].hp()==250);
+        s.tick(26);
+        assert(std::abs(s.units.all()[1].hp()-(250.-std::max(1.,cardConfig::skillDamage-3.)))<1e-6 && s.units.all()[2].hp()==250);
+        double first=s.units.all()[1].hp();
+        s.tick(45);
+        assert(s.units.all()[1].hp()<first && s.units.all()[2].hp()==250);
+    }
+    {
+        World s;
+        auto hero=s.units.spawn(U::Player,{70,70});
+        assert(hero && s.units.spawn(U::HeavyZombie,{76,70},Team::Red,Behavior::Wander));
+        grant(s,Card::Wave);
+        assert(s.units.command({hero},Order::Move,{60,70}));
+        s.tick();
+        assert(s.units.cards.forceDraw());
+        const auto& options=s.units.cards.options();
+        auto weaponCard=std::find_if(options.begin(),options.end(),[](Card c) {
+            return !cardConfig::info[static_cast<std::size_t>(c)].independent;
+        });
+        assert(weaponCard!=options.end());
+        assert(s.units.chooseCard(std::size_t(weaponCard-options.begin())));
+        s.tick(70);
+        assert(s.units.all()[1].hp()==250);
+    }
+    std::cout<<"Card draw, replacement, cheats, slots, eight effects and burn duration passed\n";
+}
 }
 void testCombat() {
+    for(auto size:{Vec2{1280,720},Vec2{1920,1080},Vec2{1000,1000}}) {
+        MenuLayout layout(size);
+        for(auto screen:{MenuScreen::Title,MenuScreen::Victory,MenuScreen::Defeat}) {
+            for(auto action:{MenuAction::Start,MenuAction::Exit}) {
+                auto r=layout.screenRect(screen,action);
+                assert(layout.actionAt(screen,{(r.x1+r.x2)/2,(r.y1+r.y2)/2})==action);
+            }
+            assert(layout.actionAt(screen,{size.x-1,size.y-1})==MenuAction::None);
+        }
+    }
+    {
+        World s;
+        assert(s.units.spawn(U::Player,{70,70}));
+        assert(s.units.spawn(U::NormalZombie,{73,70},Team::Red,Behavior::Wander));
+        int deathSounds=0,gunSounds=0;
+        for(int i=0;i<600;++i) {
+            s.tick();
+            const auto& cues=s.units.soundCues();
+            deathSounds+=int(std::count(cues.begin(),cues.end(),SoundCue::ZombieDeath));
+            gunSounds+=int(std::count(cues.begin(),cues.end(),SoundCue::Machinegun));
+        }
+        assert(deathSounds==1 && gunSounds>0);
+    }
+    std::cout<<"Menu button mapping and sound events passed\n";
+    cardTests();
     playerWeapons(); playerShapes(); switchWhileBlocked(); for(auto o:{Order::Advance,Order::Attack,Order::Siege}) switchOnRoute(o);
     shapeBoundaries(); directionalReach(); towerPatterns(); towerEvents(); electricTrap(); areaCombat(); productionTemplates();
     for(auto order:{Order::Move,Order::Advance,Order::Attack,Order::Siege}) resumeAfterCrowd(order);

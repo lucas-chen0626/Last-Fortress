@@ -1,0 +1,431 @@
+diff --git a/CardSystem.hpp b/CardSystem.hpp
+index 2dc0bcf..1b2671d 100644
+--- a/CardSystem.hpp
++++ b/CardSystem.hpp
+@@ -10,11 +10,12 @@ enum class Card : std::size_t { Beam, MultiShot, Pierce, Explosive, Ricochet, Ri
+ namespace cardConfig {
+ constexpr double drawInterval=40;
+ constexpr int choices=3, rays=5, bounces=3, ringRays=8, waveRays=3;
++constexpr double pierceRangeMultiplier=3;
+ constexpr double multiDamage=.60, secondaryDamage=.70, explosionRadius=2, bounceRange=4;
+ constexpr double burnRate=.20, burnDuration=3, skillDamage=30;
+ constexpr double beamCooldown=4, ringCooldown=3, waveCooldown=5;
+-constexpr double beamDamage=2.5, beamRange=10, beamWidth=1.3;
+-constexpr double ringRange=6, waveRange=7, waveWidth=1.5, bulletWidth=.18;
++constexpr double beamDamage=2.5, beamRange=50, beamWidth=1.3;
++constexpr double ringRange=18, waveRange=21, waveWidth=1.5, bulletWidth=.18;
+ struct Info { const char* name; const char* line1; const char* line2; const char* line3; bool independent; };
+ inline constexpr std::array<Info,8> info={{
+     {"Beam Attack","250% skill damage","Wide piercing beam","Cooldown: 4 sec",true},
+diff --git a/CardVisual.hpp b/CardVisual.hpp
+new file mode 100644
+index 0000000..eeadddd
+--- /dev/null
++++ b/CardVisual.hpp
+@@ -0,0 +1,165 @@
++#pragma once
++#include "Camera.hpp"
++#include "Units.hpp"
++#include <allegro5/allegro.h>
++#include <allegro5/allegro_image.h>
++#include <allegro5/allegro_primitives.h>
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <iostream>
++#include <memory>
++#include <string>
++
++// Player card VFX only. Units::resolveCombat remains the authority for hits.
++class CardVisual {
++public:
++    void load() {
++        if(!al_is_image_addon_initialized()) return;
++        for(std::size_t i=0;i<names.size();++i) {
++            bool ok=true;
++            for(std::size_t f=0;f<4;++f) {
++                const std::string file="frame_0"+std::to_string(f+1)+".png";
++                auto& slot=frames[i][f];
++                // Prefer resources next to the built exe; also allow running
++                // from the project root if the assets are there.
++                slot.reset(loadFrame(names[i],file));
++                if(!slot || al_get_bitmap_width(slot.get())!=443 || al_get_bitmap_height(slot.get())!=443) {
++                    ok=false;
++                    break;
++                }
++            }
++            if(!ok) {
++                for(auto& frame:frames[i]) frame.reset();
++                std::cerr<<"Card effect "<<names[i]<<" missing/invalid; using geometric fallback\n";
++            }
++        }
++    }
++
++    bool drawEffect(const Camera& camera,const CombatEffect& e) const {
++        // The single group sprite substitutes for these underlying per-ray visuals.
++        // Leave old debug markers intact if this particular asset pack is missing.
++        if(e.cardFx==CardFx::MultiRay) return ready(CardFx::MultiShot);
++        if(e.cardFx==CardFx::RingRay) return ready(CardFx::Ring);
++        if(e.cardFx==CardFx::WaveRay) return ready(CardFx::Wave);
++        // The continuously drawn status sprite substitutes for the old burn tick marker.
++        if(e.cardFx==CardFx::Burn) return ready(CardFx::Burn);
++        if(!ready(e.cardFx) || e.fxDuration<=0) return false;
++        const double elapsed=std::clamp(e.fxDuration-e.time,0.,e.fxDuration);
++        const auto frame=static_cast<std::size_t>(std::min(3,int(elapsed/e.fxDuration*4)));
++        auto* image=frames[index(e.cardFx)][frame].get();
++        switch(e.cardFx) {
++        case CardFx::Beam:
++            directional(camera,image,e.from,e.to,std::max(.5,e.fxWidth),31,387,230,132);
++            return true;
++        case CardFx::MultiShot:
++            directional(camera,image,e.from,e.to,e.fxWidth,36,369,224,220);
++            return true;
++        case CardFx::Pierce:
++            directional(camera,image,e.from,e.to,e.fxWidth,28,388,230,100);
++            return true;
++        case CardFx::Ricochet: {
++            // The hit chain has arbitrary bends. Each genuine segment gets
++            // its own animated purple spark trail, rather than faking the targets.
++            auto a=camera.toScreen(e.from), b=camera.toScreen(e.to);
++            al_draw_line(float(a.x),float(a.y),float(b.x),float(b.y),al_map_rgb(214,146,255),1.5f);
++            directional(camera,image,e.from,e.to,e.fxWidth,32,379,210,154);
++            return true;
++        }
++        case CardFx::Ring:
++            ground(camera,image,e.from,e.fxWidth,221,215,374);
++            return true;
++        case CardFx::Wave:
++            directional(camera,image,e.from,e.to,e.fxWidth,21,400,234,146);
++            return true;
++        case CardFx::Explosion:
++            ground(camera,image,e.to,2*e.radius,221,217,378);
++            return true;
++        default: return false;
++        }
++    }
++
++    void drawBurning(const Camera& camera,const Units& units,double simulationSeconds) const {
++        for(const auto& u:units.all()) if(!u.removed && u.burn.remaining>0) {
++            const double radius=unitStats(u.type).radius;
++            const double height=std::max(1.25,2*radius*1.35);
++            auto foot=camera.toScreen(u.position);
++            if(!ready(CardFx::Burn)) {
++                // Continuous status fallback when a texture is absent.
++                const float r=float(camera.pixelsPerTile()*radius*1.2);
++                al_draw_ellipse(float(foot.x),float(foot.y),r,r*float(camera.groundRatio()),al_map_rgb(255,120,25),2);
++                continue;
++            }
++            // Four-frame loop. Offset phases so different zombies do not flicker in sync.
++            const double phase=std::fmod(simulationSeconds+double(u.id%4)*.12,.48);
++            auto k=static_cast<std::size_t>(std::clamp(int(phase/.12),0,3));
++            auto* image=frames[index(CardFx::Burn)][k].get();
++            // Upright (world Y projection applies only to the foot, not flame height).
++            const float scale=float(camera.pixelsPerTile()*height/266.);
++            al_draw_scaled_bitmap(image,0,0,443,443,float(foot.x)-221*scale,float(foot.y)-324*scale,
++                                  443*scale,443*scale,0);
++        }
++    }
++private:
++    struct Destroy { void operator()(ALLEGRO_BITMAP* b) const { if(b) al_destroy_bitmap(b); } };
++    using Bitmap=std::unique_ptr<ALLEGRO_BITMAP,Destroy>;
++    inline static constexpr std::array<const char*,8> names={
++        "01_beam","02_multishot","03_pierce","04_explosion",
++        "05_ricochet","06_ring","07_wave","08_burn"};
++    std::array<std::array<Bitmap,4>,8> frames{};
++    static std::size_t index(CardFx k) { return static_cast<std::size_t>(k)-1; }
++    bool ready(CardFx k) const {
++        return k>=CardFx::Beam && k<=CardFx::Burn && bool(frames[index(k)][0]);
++    }
++    static ALLEGRO_BITMAP* loadFrame(const char* name,const std::string& file) {
++        // Both layouts are accepted, including extracting the ZIP directly into assets.
++        for(bool nested:{true,false}) {
++            auto path=al_get_standard_path(ALLEGRO_RESOURCES_PATH);
++            if(path) {
++                al_append_path_component(path,"assets");
++                if(nested) al_append_path_component(path,"LastFortress_CardEffects");
++                al_append_path_component(path,"animations");
++                al_append_path_component(path,name);
++                al_set_path_filename(path,file.c_str());
++                auto* bitmap=al_load_bitmap(al_path_cstr(path,ALLEGRO_NATIVE_PATH_SEP));
++                al_destroy_path(path);
++                if(bitmap) return bitmap;
++            }
++            const std::string local=std::string("assets/")+(nested?"LastFortress_CardEffects/":"")+
++                "animations/"+name+"/"+file;
++            if(auto* bitmap=al_load_bitmap(local.c_str())) return bitmap;
++        }
++        return nullptr;
++    }
++    // Project a textured rectangle from world coordinates into the same
++    // flattened ground plane used by the original game's damage outlines.
++    template<class Transform>
++    static void quad(const Camera& camera,ALLEGRO_BITMAP* bitmap,Transform world) {
++        constexpr float uv[4][2]={{0,0},{443,0},{0,443},{443,443}};
++        ALLEGRO_VERTEX v[4]{};
++        for(int i=0;i<4;++i) {
++            auto p=camera.toScreen(world(uv[i][0],uv[i][1]));
++            v[i].x=float(p.x); v[i].y=float(p.y); v[i].z=0;
++            v[i].u=uv[i][0]; v[i].v=uv[i][1]; v[i].color=al_map_rgb(255,255,255);
++        }
++        al_draw_prim(v,nullptr,bitmap,0,4,ALLEGRO_PRIM_TRIANGLE_STRIP);
++    }
++    static void directional(const Camera& camera,ALLEGRO_BITMAP* bitmap,Vec2 from,Vec2 to,
++                            double width,double x0,double xSpan,double y0,double ySpan) {
++        const double dx=to.x-from.x,dy=to.y-from.y,len=std::hypot(dx,dy);
++        if(len<1e-8 || !(width>0)) return;
++        const double ux=dx/len,uy=dy/len;
++        quad(camera,bitmap,[&](double x,double y) {
++            const double forward=(x-x0)*len/xSpan;
++            const double side=(y-y0)*width/ySpan;
++            return Vec2{from.x+ux*forward-uy*side,from.y+uy*forward+ux*side};
++        });
++    }
++    static void ground(const Camera& camera,ALLEGRO_BITMAP* bitmap,Vec2 center,
++                       double diameter,double x0,double y0,double span) {
++        if(!(diameter>0)) return;
++        quad(camera,bitmap,[&](double x,double y) {
++            return Vec2{center.x+(x-x0)*diameter/span,center.y+(y-y0)*diameter/span};
++        });
++    }
++};
+diff --git a/Combat.cpp b/Combat.cpp
+index 86cd5e2..b59816b 100644
+--- a/Combat.cpp
++++ b/Combat.cpp
+@@ -352,8 +352,13 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
+         });
+         return victims;
+     };
+-    auto cardVisual=[&](Vec2 start,Vec2 end,CombatEffect::Kind kind,double duration=.20) {
++    auto cardVisual=[&](Vec2 start,Vec2 end,CombatEffect::Kind kind,double duration=.20,
++                        CardFx sprite=CardFx::None,double width=0.) {
+         visuals.push_back({start,end,0,duration,kind});
++        auto& fx=visuals.back();
++        fx.cardFx=sprite;
++        fx.fxDuration=duration;
++        fx.fxWidth=width;
+     };
+     auto cardFire=[&](const CombatBody& source,const CombatBody& victim,const Weapon& w,Vec2 facing,std::size_t slot) {
+         using namespace cardConfig;
+@@ -369,7 +374,9 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
+             direct(b,damage);
+             if(!explosive) return;
+             AttackArea area{DamageShape::circle(explosionRadius),b.center,{},{}};
+-            visuals.push_back({b.center,b.center,explosionRadius,.32,CombatEffect::CardExplosion,area});
++            visuals.push_back({b.center,b.center,explosionRadius,.40,CombatEffect::CardExplosion,area});
++            visuals.back().cardFx=CardFx::Explosion;
++            visuals.back().fxDuration=.40;
+             for(const auto& other:scene)
+                 if(other.team!=source.team && other.key!=b.key && area.intersects(other))
+                     hits.push_back({other.key,damage*secondaryDamage,other.center,source.team,b.center});
+@@ -388,7 +395,8 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
+                     if(d<=nearest && (!next || d<nearest)) { nearest=d; next=&b; }
+                 }
+                 if(!next) break;
+-                cardVisual(last->center,next->center,explosive ? CombatEffect::CardShell : CombatEffect::CardBullet);
++                cardVisual(last->center,next->center,explosive ? CombatEffect::CardShell : CombatEffect::CardBullet,
++                           .28,CardFx::Ricochet,.9);
+                 impact(*next,damage*secondaryDamage);
+                 visited.push_back(next->key);
+                 last=next;
+@@ -397,14 +405,23 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
+         if(multi || pierce) {
+             const int count=multi ? rays : 1;
+             const double damage=w.damage*(multi ? multiDamage : 1.);
++            const double range=w.range*(pierce ? pierceRangeMultiplier : 1.)+source.size;
++            // Draw the five-way sprite once, not five copies. Each actual ray
++            // remains an independent hit test. If also Piercing, five green ray sprites show the combo.
++            if(multi && !pierce) {
++                const double half=(count-1)*.5*3.141592653589793/12;
++                Vec2 end{source.center.x+facing.x*range,source.center.y+facing.y*range};
++                cardVisual(source.center,end,CombatEffect::CardGroup,.26,CardFx::MultiShot,
++                           2*range*std::sin(half)+.4);
++            }
+             for(int i=0;i<count;++i) {
+                 Vec2 aim=rotate(facing,count==1 ? 0. : (i-(count-1)*.5)*3.141592653589793/12);
+-                const double range=w.range+source.size;
+                 auto victims=rayVictims(source,aim,range,bulletWidth);
+                 if(!pierce && victims.size()>1) victims.resize(1);
+                 Vec2 end{source.center.x+aim.x*range,source.center.y+aim.y*range};
+                 if(!pierce && !victims.empty()) end=victims.front()->center;
+-                cardVisual(source.center,end,explosive ? CombatEffect::CardShell : CombatEffect::CardBullet);
++                cardVisual(source.center,end,explosive ? CombatEffect::CardShell : CombatEffect::CardBullet,
++                           .26,pierce ? CardFx::Pierce : CardFx::MultiRay,.55);
+                 for(auto b:victims) impact(*b,damage);
+                 if(!victims.empty()) chain(*victims.front(),damage,victims);
+             }
+@@ -439,29 +456,35 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
+             }
+             return best;
+         };
+-        auto skillRay=[&](Vec2 aim,double range,double width,double damage,bool piercing,CombatEffect::Kind kind) {
++        auto skillRay=[&](Vec2 aim,double range,double width,double damage,bool piercing,CombatEffect::Kind kind,CardFx sprite,double duration) {
+             auto victims=rayVictims(source,aim,range,width);
+             if(!piercing && victims.size()>1) victims.resize(1);
+             Vec2 end{source.center.x+aim.x*range,source.center.y+aim.y*range};
+             if(!piercing && !victims.empty()) end=victims.front()->center;
+-            cardVisual(source.center,end,kind,kind==CombatEffect::BeamShot ? .35 : .24);
++            cardVisual(source.center,end,kind,duration,sprite,width);
+             for(auto b:victims) hits.push_back({b->key,damage,b->center,source.team,source.center});
+         };
+         if(cards.hasSkill(Card::Beam) && skillCooldowns[0]<=1e-8)
+             if(auto b=nearest(beamRange)) {
+-                skillRay(direction(source.center,b->center),beamRange+source.size,beamWidth,skillDamage*beamDamage,true,CombatEffect::BeamShot);
++                skillRay(direction(source.center,b->center),beamRange+source.size,beamWidth,skillDamage*beamDamage,true,CombatEffect::BeamShot,CardFx::Beam,.36);
+                 skillCooldowns[0]=beamCooldown;
+             }
+         if(cards.hasSkill(Card::Ring) && skillCooldowns[1]<=1e-8) {
++            const double range=ringRange+source.size;
++            cardVisual(source.center,source.center,CombatEffect::CardGroup,.36,CardFx::Ring,2*range);
+             for(int i=0;i<ringRays;++i)
+-                skillRay(rotate({1,0},i*2*3.141592653589793/ringRays),ringRange+source.size,bulletWidth,skillDamage,false,CombatEffect::CardBullet);
++                skillRay(rotate({1,0},i*2*3.141592653589793/ringRays),range,bulletWidth,skillDamage,false,CombatEffect::CardBullet,CardFx::RingRay,.36);
+             skillCooldowns[1]=ringCooldown;
+         }
+         if(cards.hasSkill(Card::Wave) && skillCooldowns[2]<=1e-8)
+             if(auto b=nearest(waveRange)) {
+                 Vec2 aim=direction(source.center,b->center);
++                const double range=waveRange+source.size;
++                Vec2 end{source.center.x+aim.x*range,source.center.y+aim.y*range};
++                cardVisual(source.center,end,CombatEffect::CardGroup,.44,CardFx::Wave,
++                           2*range*std::sin(3.141592653589793/8)+waveWidth);
+                 for(int i=0;i<waveRays;++i)
+-                    skillRay(rotate(aim,(i-1)*3.141592653589793/8),waveRange+source.size,waveWidth,skillDamage,true,CombatEffect::WaveShot);
++                    skillRay(rotate(aim,(i-1)*3.141592653589793/8),range,waveWidth,skillDamage,true,CombatEffect::WaveShot,CardFx::WaveRay,.44);
+                 skillCooldowns[2]=waveCooldown;
+             }
+     };
+@@ -473,7 +496,7 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
+         burn.remaining=std::max(0.,burn.remaining-dt);
+         while(burn.untilTick<=1e-8) {
+             hits.push_back({{false,u.id},burn.damage,u.position,burn.attacker,u.position});
+-            cardVisual(u.position,u.position,CombatEffect::Burning,.35);
++            cardVisual(u.position,u.position,CombatEffect::Burning,.35,CardFx::Burn);
+             burn.untilTick+=1;
+         }
+     }
+diff --git a/Combat.hpp b/Combat.hpp
+index bbfa19c..244989f 100644
+--- a/Combat.hpp
++++ b/Combat.hpp
+@@ -36,12 +36,16 @@ struct AttackArea {
+     double halfAngle() const { return shape.angleDegrees*3.141592653589793/360.; }
+ };
+ enum class BuildingType;
++enum class CardFx { None, Beam, MultiShot, Pierce, Explosion, Ricochet, Ring, Wave, Burn, MultiRay, RingRay, WaveRay };
+ struct CombatEffect {
+     Vec2 from,to;
+     double radius,time;
+-    enum Kind { Shot,Hit,Death,Blast,BeamShot,WaveShot,CardBullet,CardShell,CardExplosion,Burning } kind;
++    enum Kind { Shot,Hit,Death,Blast,BeamShot,WaveShot,CardBullet,CardShell,CardExplosion,Burning,CardGroup } kind;
+     AttackArea area{};
+     BuildingId buildingId=0; // Shot/Blast source or Hit/Death recipient, survives cleanup.
+     BuildingType buildingType{};
+     bool railHit=false;
++    // Rendering metadata only; no effect on hit or economy calculations.
++    CardFx cardFx=CardFx::None;
++    double fxDuration=0,fxWidth=0;
+ };
+diff --git a/CombatTests.cpp b/CombatTests.cpp
+index d4dc8c4..3c24f56 100644
+--- a/CombatTests.cpp
++++ b/CombatTests.cpp
+@@ -903,6 +903,16 @@ void cardTests() {
+         grant(s,card);
+         s.tick();
+         const auto& u=s.units.all();
++        auto spriteCount=[&](CardFx sprite) {
++            return std::count_if(s.units.effects().begin(),s.units.effects().end(),[&](const auto& e){return e.cardFx==sprite;});
++        };
++        if(card==Card::Beam) assert(spriteCount(CardFx::Beam)==1);
++        if(card==Card::MultiShot) assert(spriteCount(CardFx::MultiShot)==1 && spriteCount(CardFx::MultiRay)==5);
++        if(card==Card::Pierce) assert(spriteCount(CardFx::Pierce)==1 && u[4].hp()<250);
++        if(card==Card::Explosive) assert(spriteCount(CardFx::Explosion)==1);
++        if(card==Card::Ricochet) assert(spriteCount(CardFx::Ricochet)==3);
++        if(card==Card::Ring) assert(spriteCount(CardFx::Ring)==1 && spriteCount(CardFx::RingRay)==8);
++        if(card==Card::Wave) assert(spriteCount(CardFx::Wave)==1 && spriteCount(CardFx::WaveRay)==3);
+         switch(card) {
+         case Card::MultiShot: assert(count(s,CombatEffect::CardBullet)==5 && u[1].hp()<250); break;
+         case Card::Pierce: assert(u[1].hp()<250 && u[2].hp()<250); break;
+diff --git a/Game.cpp b/Game.cpp
+index 9718093..798729b 100644
+--- a/Game.cpp
++++ b/Game.cpp
+@@ -115,6 +115,7 @@ Game::Game(Mode initialMode) : gameMode(initialMode), camera({config::width,conf
+     syncViewport();
+     art.load();
+     fieldArtView.load();
++    cardArt.load();
+     font.reset(al_create_builtin_font());
+     if (!font) throw std::runtime_error("Cannot create toolbar font");
+     sampleStart = al_get_time();
+@@ -775,6 +776,8 @@ void Game::render() {
+     if(showSprites) art.drawEffects(camera,buildings,units);
+     if(showFlow) drawFlow();
+     for(const auto& effect:units.effects()) {
++        if(showSprites && cardArt.drawEffect(camera,effect)) continue;
++        if(effect.kind==CombatEffect::CardGroup) continue;
+         if(showSprites && (art.replacesMarker(effect) ||
+             (effect.buildingId && effect.kind==CombatEffect::Death && fieldArtView.ready(effect.buildingType)))) continue;
+         if(effect.kind==CombatEffect::CardExplosion || effect.kind==CombatEffect::Burning) {
+@@ -786,8 +789,8 @@ void Game::render() {
+         }
+         if(effect.kind==CombatEffect::BeamShot || effect.kind==CombatEffect::WaveShot ||
+            effect.kind==CombatEffect::CardBullet || effect.kind==CombatEffect::CardShell) {
+-            Vec2 a=camera.toScreen(effect.from),b=camera.toScreen(effect.to);
+-            float ax=float(a.x),ay=float(a.y),bx=float(b.x),by=float(b.y);
++            Vec2 start=camera.toScreen(effect.from),end=camera.toScreen(effect.to);
++            float ax=float(start.x),ay=float(start.y),bx=float(end.x),by=float(end.y);
+             if(effect.kind==CombatEffect::BeamShot) {
+                 al_draw_line(ax,ay,bx,by,al_map_rgb(65,190,250),float(camera.pixelsPerTile()*.8));
+                 al_draw_line(ax,ay,bx,by,al_map_rgb(225,255,255),3);
+@@ -821,6 +824,7 @@ void Game::render() {
+         else al_draw_ellipse(x,y,radius,radius*float(camera.groundRatio()),
+                effect.kind==CombatEffect::Death ? al_map_rgb(220,66,80) : al_map_rgb(255,245,230),2);
+     }
++    if(showSprites) cardArt.drawBurning(camera,units,match.elapsed());
+     for(const auto& item:renderItems)
+         if(item.building && (item.kind==RenderItem::Structure || item.kind==RenderItem::Ground))
+             drawBuildingInfo(*item.building);
+diff --git a/Game.hpp b/Game.hpp
+index 789dbc3..ff018a7 100644
+--- a/Game.hpp
++++ b/Game.hpp
+@@ -3,6 +3,7 @@
+ #include "BuildKeys.hpp"
+ #include "BuildingVisual.hpp"
+ #include "FieldVisual.hpp"
++#include "CardVisual.hpp"
+ #include "Units.hpp"
+ #include "Survival.hpp"
+ #include <set>
+@@ -87,6 +88,7 @@ private:
+     std::unique_ptr<ALLEGRO_FONT, decltype(&al_destroy_font)> font{nullptr, al_destroy_font};
+     BuildingVisual art;
+     FieldVisual fieldArtView;
++    CardVisual cardArt;
+     bool showSprites=true, showBars=true;
+     static constexpr int selectTool = 6;
+     static constexpr int terrainTool = selectTool + 1;
+diff --git a/build.cmd b/build.cmd
+index 264b981..a12b117 100644
+--- a/build.cmd
++++ b/build.cmd
+@@ -47,6 +47,17 @@ for %%d in ("Last_Fortress_Base_3_Assets" "armed_character_sprites\idle" "armed_
+     if not exist "assets\%%~d" mkdir "assets\%%~d" || exit /b 1
+     copy /y "..\assets\%%~d\*.png" "assets\%%~d\" >nul || echo Warning: textures unavailable for %%~d
+ )
++rem Card PNG animations (both extracted folder layouts are accepted).
++for %%d in (01_beam 02_multishot 03_pierce 04_explosion 05_ricochet 06_ring 07_wave 08_burn) do (
++    if not exist "assets\LastFortress_CardEffects\animations\%%d" mkdir "assets\LastFortress_CardEffects\animations\%%d" || exit /b 1
++    if exist "..\assets\LastFortress_CardEffects\animations\%%d\frame_01.png" (
++        copy /y "..\assets\LastFortress_CardEffects\animations\%%d\*.png" "assets\LastFortress_CardEffects\animations\%%d\" >nul || exit /b 1
++    ) else if exist "..\assets\animations\%%d\frame_01.png" (
++        copy /y "..\assets\animations\%%d\*.png" "assets\LastFortress_CardEffects\animations\%%d\" >nul || exit /b 1
++    ) else (
++        echo Warning: Card animation %%d unavailable, using fallback.
++    )
++)
+ popd
+ exit /b 0
+ 

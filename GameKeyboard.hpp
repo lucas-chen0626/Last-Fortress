@@ -62,6 +62,8 @@ private:
         case VK_TAB: return ALLEGRO_KEY_TAB;
         case VK_F5: return ALLEGRO_KEY_F5;
         case VK_F6: return ALLEGRO_KEY_F6;
+        case VK_F7: return ALLEGRO_KEY_F7;
+        case VK_F8: return ALLEGRO_KEY_F8;
         case VK_F11: return ALLEGRO_KEY_F11;
         case VK_ESCAPE: return ALLEGRO_KEY_ESCAPE;
         case VK_DELETE: return ALLEGRO_KEY_DELETE;

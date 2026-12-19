@@ -312,11 +312,35 @@ std::uint64_t Units::takeKillRewards(Team team) {
 }
 
 void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
+    soundEvents.clear();
     for(auto& v:visuals) v.time-=dt;
     visuals.erase(std::remove_if(visuals.begin(),visuals.end(),[](const auto& v){return v.time<=0;}),visuals.end());
     newEffectIndex=visuals.size();
-    struct Hit { TargetId target; double raw; Vec2 center; Team attacker; Vec2 source; bool rail=false; };
+    struct Hit { TargetId target; double raw; Vec2 center; Team attacker; Vec2 source; bool rail=false; double burnDamage=0; };
     std::vector<Hit> hits;
+    // Each arc sweeps a widening sector. Enemies are hit once per pulse,
+    // at the moment the moving front reaches them, rather than instantly.
+    for(auto& wave:travellingWaves) {
+        const double before=wave.age;
+        wave.age+=dt;
+        if(wave.age<0) continue;
+        const double previous=wave.range*std::clamp(before/cardConfig::waveTravelSeconds,0.,1.);
+        const double current=wave.range*std::clamp(wave.age/cardConfig::waveTravelSeconds,0.,1.);
+        const double inner=std::max(0.,previous-wave.width*.5);
+        const double outer=std::min(wave.range,current+wave.width*.5);
+        AttackArea area{DamageShape::sector(outer,cardConfig::waveAngleDegrees),wave.origin,wave.facing,{}};
+        for(const auto& b:scene) {
+            if(b.team==Team::Blue || std::find(wave.hit.begin(),wave.hit.end(),b.key)!=wave.hit.end()) continue;
+            const double dx=std::abs(b.center.x-wave.origin.x),dy=std::abs(b.center.y-wave.origin.y);
+            const double farthest=b.key.building?std::hypot(dx+b.size,dy+b.size):std::hypot(dx,dy)+b.size;
+            if(farthest<inner || !area.intersects(b)) continue;
+            wave.hit.push_back(b.key);
+            hits.push_back({b.key,cardConfig::skillDamage,b.center,Team::Blue,wave.origin});
+        }
+    }
+    travellingWaves.erase(std::remove_if(travellingWaves.begin(),travellingWaves.end(),[](const auto& wave) {
+        return wave.age>=cardConfig::waveTravelSeconds;
+    }),travellingWaves.end());
     auto tagBuilding=[&](const CombatBody& source) {
         if(source.key.building) {
             visuals.back().buildingId=source.key.id;
@@ -333,7 +357,252 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
         tagBuilding(source);
         return true;
     };
+    // Cards use the existing damage queue. Secondary hits do not call fire again.
+    auto rotate=[](Vec2 direction,double angle) {
+        const double c=std::cos(angle),s=std::sin(angle);
+        return Vec2{direction.x*c-direction.y*s,direction.x*s+direction.y*c};
+    };
+    auto direction=[](Vec2 from,Vec2 to) {
+        double dx=to.x-from.x,dy=to.y-from.y,d=std::hypot(dx,dy);
+        return d>hitEpsilon ? Vec2{dx/d,dy/d} : Vec2{1,0};
+    };
+    auto rayVictims=[&](const CombatBody& source,Vec2 facing,double length,double width) {
+        AttackArea area{DamageShape::line(length,width),source.center,facing,{}};
+        std::vector<const CombatBody*> victims;
+        for(const auto& b:scene)
+            if(b.team!=source.team && area.intersects(b)) victims.push_back(&b);
+        std::stable_sort(victims.begin(),victims.end(),[&](auto a,auto b) {
+            return a->distanceTo(source.center)<b->distanceTo(source.center);
+        });
+        return victims;
+    };
+    auto cardVisual=[&](Vec2 start,Vec2 end,CombatEffect::Kind kind,double duration=.20,
+                        CardFx sprite=CardFx::None,double width=0.) {
+        visuals.push_back({start,end,0,duration,kind});
+        auto& fx=visuals.back();
+        fx.cardFx=sprite;
+        fx.fxDuration=duration;
+        fx.fxWidth=width;
+    };
+    auto cardFire=[&](const CombatBody& source,const CombatBody& victim,const Weapon& w,Vec2 facing,std::size_t slot) {
+        using namespace cardConfig;
+        const double factor=heroRangeMultiplier();
+        const bool multi=cards.onWeapon(Card::MultiShot,slot), pierce=cards.onWeapon(Card::Pierce,slot);
+        const bool explosive=cards.onWeapon(Card::Explosive,slot), bounce=cards.onWeapon(Card::Ricochet,slot);
+        const bool burn=cards.onWeapon(Card::Burn,slot);
+        if(!multi && !pierce && !explosive && !bounce && !burn) return false;
+        soundEvents.push_back(multi?SoundCue::MultiShot:pierce?SoundCue::Pierce:explosive?SoundCue::Explosion:bounce?SoundCue::Ricochet:SoundCue::Burn);
+        const double cardDamage=w.damage*damageMultiplier;
+        const double burnDamage=burn ? cardDamage*burnRate : 0;
+        auto direct=[&](const CombatBody& b,double damage) {
+            hits.push_back({b.key,damage,b.center,source.team,source.center,false,burnDamage});
+        };
+        auto impact=[&](const CombatBody& b,double damage) {
+            direct(b,damage);
+            if(!explosive) return;
+            AttackArea area{DamageShape::circle(explosionRadius*factor),b.center,{},{}};
+            visuals.push_back({b.center,b.center,explosionRadius*factor,.40,CombatEffect::CardExplosion,area});
+            visuals.back().cardFx=CardFx::Explosion;
+            visuals.back().fxDuration=.40;
+            for(const auto& other:scene)
+                if(other.team!=source.team && other.key!=b.key && area.intersects(other))
+                    hits.push_back({other.key,damage*secondaryDamage,other.center,source.team,b.center});
+        };
+        auto chain=[&](const CombatBody& first,double damage,const std::vector<const CombatBody*>& original) {
+            if(!bounce) return;
+            std::vector<TargetId> visited;
+            for(auto b:original) visited.push_back(b->key);
+            const CombatBody* last=&first;
+            for(int i=0;i<bounces;++i) {
+                const CombatBody* next=nullptr;
+                double nearest=bounceRange*factor;
+                for(const auto& b:scene) {
+                    if(b.team==source.team || std::find(visited.begin(),visited.end(),b.key)!=visited.end()) continue;
+                    double d=std::hypot(b.center.x-last->center.x,b.center.y-last->center.y);
+                    if(d<=nearest && (!next || d<nearest)) { nearest=d; next=&b; }
+                }
+                if(!next) break;
+                cardVisual(last->center,next->center,explosive ? CombatEffect::CardShell : CombatEffect::CardBullet,
+                           .28,CardFx::Ricochet,.9);
+                impact(*next,damage*secondaryDamage);
+                visited.push_back(next->key);
+                last=next;
+            }
+        };
+        if(multi || pierce) {
+            const int count=multi ? rays : 1;
+            const double damage=cardDamage*(multi ? multiDamage : 1.);
+            const double range=w.range*(pierce ? pierceRangeMultiplier : 1.)+source.size;
+            // Draw the five-way sprite once, not five copies. Each actual ray
+            // remains an independent hit test. If also Piercing, five green ray sprites show the combo.
+            if(multi && !pierce) {
+                const double half=(count-1)*.5*3.141592653589793/12;
+                Vec2 end{source.center.x+facing.x*range,source.center.y+facing.y*range};
+                cardVisual(source.center,end,CombatEffect::CardGroup,.26,CardFx::MultiShot,
+                           2*range*std::sin(half)+.4);
+            }
+            for(int i=0;i<count;++i) {
+                Vec2 aim=rotate(facing,count==1 ? 0. : (i-(count-1)*.5)*3.141592653589793/12);
+                auto victims=rayVictims(source,aim,range,bulletWidth*factor);
+                if(!pierce && victims.size()>1) victims.resize(1);
+                Vec2 end{source.center.x+aim.x*range,source.center.y+aim.y*range};
+                if(!pierce && !victims.empty()) end=victims.front()->center;
+                cardVisual(source.center,end,explosive ? CombatEffect::CardShell : CombatEffect::CardBullet,
+                           .26,pierce ? CardFx::Pierce : CardFx::MultiRay,.55);
+                for(auto b:victims) impact(*b,damage);
+                if(!victims.empty()) chain(*victims.front(),damage,victims);
+            }
+        } else {
+            cardVisual(source.center,victim.center,explosive ? CombatEffect::CardShell : CombatEffect::CardBullet);
+            // Keep the original shotgun sector unless an explosive shell replaces it.
+            if(w.area.kind!=AttackShape::Single && !explosive) {
+                Vec2 origin=w.area.kind==AttackShape::Circle ? victim.center : source.center;
+                AttackArea area{w.area,origin,facing,victim.key};
+                std::vector<const CombatBody*> directVictims;
+                for(const auto& b:scene) if(b.team!=source.team && area.intersects(b)) {
+                    direct(b,cardDamage);
+                    directVictims.push_back(&b);
+                }
+                visuals.push_back({origin,origin,w.area.radius,.32,CombatEffect::Blast,area});
+                chain(victim,cardDamage,directVictims);
+            } else {
+                impact(victim,cardDamage);
+                chain(victim,cardDamage,{&victim});
+            }
+        }
+        return true;
+    };
+    auto independentSkills=[&](const CombatBody& source) {
+        using namespace cardConfig;
+        const double factor=heroRangeMultiplier();
+        auto nearest=[&](double range) {
+            const CombatBody* best=nullptr;
+            double distance=range;
+            for(const auto& b:scene) if(b.team!=source.team) {
+                const double d=separation(source,b);
+                if(d<=distance && (!best || d<distance)) { best=&b; distance=d; }
+            }
+            return best;
+        };
+        auto skillRay=[&](Vec2 aim,double range,double width,double damage,bool piercing,CombatEffect::Kind kind,CardFx sprite,double duration) {
+            auto victims=rayVictims(source,aim,range,width);
+            if(!piercing && victims.size()>1) victims.resize(1);
+            Vec2 end{source.center.x+aim.x*range,source.center.y+aim.y*range};
+            if(!piercing && !victims.empty()) end=victims.front()->center;
+            cardVisual(source.center,end,kind,duration,sprite,width);
+            for(auto b:victims) hits.push_back({b->key,damage,b->center,source.team,source.center});
+        };
+        if(cards.hasSkill(Card::Beam) && skillCooldowns[0]<=1e-8)
+            if(auto b=nearest(beamRange*factor)) {
+                skillRay(direction(source.center,b->center),beamRange*factor+source.size,beamWidth*factor,skillDamage*beamDamage,true,CombatEffect::BeamShot,CardFx::Beam,.36);
+                skillCooldowns[0]=beamCooldown;
+                soundEvents.push_back(SoundCue::Beam);
+            }
+        if(cards.hasSkill(Card::Ring) && skillCooldowns[1]<=1e-8) {
+            const double range=ringRange*factor+source.size;
+            cardVisual(source.center,source.center,CombatEffect::CardGroup,.36,CardFx::Ring,2*range);
+            for(int i=0;i<ringRays;++i)
+                skillRay(rotate({1,0},i*2*3.141592653589793/ringRays),range,bulletWidth*factor,skillDamage,false,CombatEffect::CardBullet,CardFx::RingRay,.36);
+            skillCooldowns[1]=ringCooldown;
+            soundEvents.push_back(SoundCue::Ring);
+        }
+        if(cards.hasSkill(Card::Wave) && skillCooldowns[2]<=1e-8)
+            if(auto b=nearest(waveRange*factor)) {
+                Vec2 aim=direction(source.center,b->center);
+                const double range=waveRange*factor+source.size;
+                Vec2 end{source.center.x+aim.x*range,source.center.y+aim.y*range};
+                for(int i=0;i<waveRays;++i) {
+                    const double delay=i*waveSpacingSeconds;
+                    travellingWaves.push_back({source.center,aim,range,-delay,waveWidth*factor,{}});
+                    cardVisual(source.center,end,CombatEffect::WaveShot,waveTravelSeconds+delay,CardFx::Wave,waveWidth*factor);
+                    visuals.back().fxDuration=waveTravelSeconds;
+                }
+                skillCooldowns[2]=waveCooldown;
+                soundEvents.push_back(SoundCue::Wave);
+            }
+    };
+    // Shop skills have separate cooldowns and are never replaced by a card.
+    auto shopSkills=[&](const CombatBody& source) {
+        using namespace shopConfig;
+        const double factor=heroRangeMultiplier();
+        auto nearest=[&](Vec2 center,double range,const std::vector<TargetId>& visited) {
+            const CombatBody* best=nullptr;
+            double distance=range;
+            for(const auto& b:scene) {
+                if(b.team==source.team || std::find(visited.begin(),visited.end(),b.key)!=visited.end()) continue;
+                double d=std::hypot(b.center.x-center.x,b.center.y-center.y);
+                if(d<=distance && (!best || d<distance)) { best=&b; distance=d; }
+            }
+            return best;
+        };
+        auto areaSkill=[&](Vec2 center,double radius,double damage,CardFx fx) {
+            AttackArea area{DamageShape::circle(radius),center,{},{}};
+            bool fired=false;
+            for(const auto& b:scene) if(b.team!=source.team && area.intersects(b)) {
+                hits.push_back({b.key,damage,b.center,source.team,center});
+                fired=true;
+            }
+            if(fired) {
+                visuals.push_back({center,center,radius,.40,CombatEffect::CardExplosion,area});
+                auto& effect=visuals.back();
+                effect.cardFx=fx;
+                effect.fxDuration=.40;
+                effect.fxWidth=radius*2;
+                effect.shopSkill=true;
+            }
+            return fired;
+        };
+        if(shop.unlocked(ShopItem::Pulse) && shopCooldowns[0]<=1e-8 &&
+            areaSkill(source.center,pulseRadius*factor,pulseDamage,CardFx::Ring)) {
+            shopCooldowns[0]=pulseCooldown;
+            soundEvents.push_back(SoundCue::Pulse);
+        }
+        if(shop.unlocked(ShopItem::Mortar) && shopCooldowns[1]<=1e-8)
+            if(auto target=nearest(source.center,mortarRange*factor,{})) {
+                areaSkill(target->center,mortarRadius*factor,mortarDamage,CardFx::Explosion);
+                shopCooldowns[1]=mortarCooldown;
+                soundEvents.push_back(SoundCue::Mortar);
+            }
+        if(shop.unlocked(ShopItem::Lightning) && shopCooldowns[2]<=1e-8) {
+            std::vector<TargetId> visited;
+            Vec2 origin=source.center;
+            for(int i=0;i<lightningTargets;++i) {
+                auto target=nearest(origin,(i==0 ? lightningRange : lightningJump)*factor,visited);
+                if(!target) break;
+                hits.push_back({target->key,lightningDamage,target->center,source.team,origin});
+                cardVisual(origin,target->center,CombatEffect::CardBullet,.28,CardFx::Ricochet,.65);
+                visuals.back().shopSkill=true;
+                visited.push_back(target->key);
+                origin=target->center;
+            }
+            if(!visited.empty()) {
+                shopCooldowns[2]=lightningCooldown;
+                soundEvents.push_back(SoundCue::Lightning);
+            }
+        }
+    };
+    for(auto& cd:shopCooldowns) cd=std::max(0.,cd-dt);
+    for(auto& cd:skillCooldowns) cd=std::max(0.,cd-dt);
+    // Burn ticks are queued like normal damage, including kill rewards.
+    for(auto& u:units) if(!u.removed && u.burn.remaining>0) {
+        auto& burn=u.burn;
+        burn.untilTick-=std::min(dt,burn.remaining);
+        burn.remaining=std::max(0.,burn.remaining-dt);
+        while(burn.untilTick<=1e-8) {
+            hits.push_back({{false,u.id},burn.damage,u.position,burn.attacker,u.position});
+            cardVisual(u.position,u.position,CombatEffect::Burning,.35,CardFx::Burn);
+            burn.untilTick+=1;
+        }
+    }
     auto fire=[&](const CombatBody& source,const CombatBody& victim,const Weapon& w,Vec2 facing) {
+        if(!source.key.building && source.team==Team::Blue) {
+            auto u=find(source.key.id);
+            if(u && u->type==UnitType::Player) {
+                if(cardFire(source,victim,w,facing,u->weaponSlot)) return;
+                soundEvents.push_back(u->weaponSlot==1?SoundCue::Sniper:u->weaponSlot==2?SoundCue::Shotgun:SoundCue::Machinegun);
+            }
+        }
+
         visuals.push_back({source.center,victim.center,0,.12,CombatEffect::Shot});
         tagBuilding(source);
         visuals.back().area.facing=facing;
@@ -374,7 +643,7 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
             auto b=buildings.find(body.key.id);
             const bool trap=b->type()==BuildingType::ElectricTrap;
             if(!trap && !isTower(b->type())) continue;
-            const auto& attack=buildingTemplate(b->type()).weapon;
+            auto attack=buildingWeapon(*b);
             b->cooldown=std::max(0.,b->cooldown-dt);
             if(trap) {
                 // A single pass both detects contact and queues the pulse.
@@ -384,6 +653,10 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
         } else {
             auto u=find(body.key.id);
             if(u->wander) continue;
+            if(u->type==UnitType::Player && u->team==Team::Blue) {
+                independentSkills(body);
+                shopSkills(body);
+            }
             const size_t slots=u->type==UnitType::Player ? u->cooldowns.size() : 1;
             for(size_t i=0;i<slots;++i) u->cooldowns[i]=std::max(0.,u->cooldowns[i]-dt);
             auto r=u->route.get();
@@ -409,6 +682,12 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
         else if((u=find(hit.target.id))) life=&u->life;
         if(!life || !life->damage(hit.raw)) continue;
         bool died=life->current<=0;
+        if(u && !died && hit.burnDamage>0) {
+            if(u->burn.remaining<=1e-8) u->burn.untilTick=1;
+            u->burn.remaining=cardConfig::burnDuration;
+            u->burn.damage=hit.burnDamage;
+            u->burn.attacker=hit.attacker;
+        }
         visuals.push_back({hit.center,hit.center,died?.7:.22,died?.3:.12,died?CombatEffect::Death:CombatEffect::Hit});
         visuals.back().railHit=hit.rail;
         if(building) {
@@ -419,6 +698,8 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
         anyDeath|=died;
         if(died && life->reward>0) pendingRewards[static_cast<size_t>(hit.attacker)]+=life->reward;
         if(died && u) {
+            if(u->team==Team::Red && u->type>=UnitType::NormalZombie && u->type<UnitType::Count)
+                soundEvents.push_back(SoundCue::ZombieDeath);
             cancelOrders(*u);
             u->removed=true;
         }

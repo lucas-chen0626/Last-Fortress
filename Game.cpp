@@ -104,7 +104,7 @@ int Game::toolAt(Vec2 p) const {
     return gameMode==Mode::Sandbox ? sandboxToolAt(p) : -1;
 }
 
-Game::Game(Mode initialMode) : gameMode(initialMode), camera({config::width,config::height},{double(map.width()),double(map.height())}) {
+Game::Game(Mode initialMode,bool showTitle) : gameMode(initialMode), titleOpen(initialMode==Mode::Survival && showTitle), camera({config::width,config::height},{double(map.width()),double(map.height())}) {
     al_set_new_display_flags(ALLEGRO_FULLSCREEN_WINDOW);
     display.reset(al_create_display(config::width,config::height));
     if(!display) {
@@ -115,6 +115,10 @@ Game::Game(Mode initialMode) : gameMode(initialMode), camera({config::width,conf
     syncViewport();
     art.load();
     fieldArtView.load();
+    cardArt.load();
+    hudArt.load();
+    menuArt.load();
+    audio.load();
     font.reset(al_create_builtin_font());
     if (!font) throw std::runtime_error("Cannot create toolbar font");
     sampleStart = al_get_time();
@@ -145,6 +149,7 @@ void Game::run() {
         camera.drag({center.x-camera.viewportSize().x*.5,center.y-camera.viewportSize().y*.5});
         showNames=showOccupancy=grid=false;
         match.start();
+        if(!titleOpen) audio.startMusic();
     }
     render();
     al_start_timer(timer.get());
@@ -218,6 +223,7 @@ bool Game::placeBuilding(B type,Cell cell) {
         return false;
     }
     if(isGate(type)) fieldArtView.rememberGate(map,buildings,cell,team);
+    audio.play(isWall(type)||isGate(type)?SoundCue::BuildWall:SoundCue::BuildTower);
     return true;
 }
 
@@ -324,6 +330,24 @@ void Game::consoleKey(int key) {
     else if(key==ALLEGRO_KEY_MINUS || key==ALLEGRO_KEY_PAD_MINUS) input+='-';
 }
 
+std::optional<MenuScreen> Game::menuScreen() const {
+    if(titleOpen) return MenuScreen::Title;
+    if(gameMode==Mode::Survival && match.settled())
+        return match.result()==Survival::Result::Victory ? MenuScreen::Victory : MenuScreen::Defeat;
+    return {};
+}
+void Game::menuAction(MenuAction action) {
+    if(action==MenuAction::Exit) { running=false; return; }
+    if(action!=MenuAction::Start) return;
+    if(titleOpen) {
+        titleOpen=false;
+        releaseInput();
+        audio.startMusic();
+    } else {
+        nextMode=Mode::Survival;
+        running=false;
+    }
+}
 void Game::handle(const ALLEGRO_EVENT& e) {
     switch (e.type) {
     case ALLEGRO_EVENT_DISPLAY_RESIZE:
@@ -336,13 +360,65 @@ void Game::handle(const ALLEGRO_EVENT& e) {
     case ALLEGRO_EVENT_MOUSE_LEAVE_DISPLAY:
         inside = false; selectionStart.reset(); dragging = false; wallStroke=false; brush.reset(); lastCell.reset(); return;
     }
+    // Menus take exclusive input and timer events never advance gameplay here.
+    if(auto screen=menuScreen()) {
+        if(!focused) return;
+        if(e.type==ALLEGRO_EVENT_KEY_UP) keys.at(e.keyboard.keycode)=false;
+        if(e.type==ALLEGRO_EVENT_KEY_DOWN) {
+            const int key=e.keyboard.keycode;
+            if(keys.at(key)) return;
+            keys.at(key)=true;
+            if(key==ALLEGRO_KEY_F11) toggleFullscreen();
+            else if(key==ALLEGRO_KEY_ESCAPE) menuAction(MenuAction::Exit);
+            else if(key==ALLEGRO_KEY_ENTER || key==ALLEGRO_KEY_PAD_ENTER ||
+                    key==ALLEGRO_KEY_SPACE || (key==ALLEGRO_KEY_F5 && !titleOpen)) {
+                menuAction(MenuAction::Start);
+                keys.at(key)=true;
+            }
+        }
+        if(e.type==ALLEGRO_EVENT_MOUSE_AXES || e.type==ALLEGRO_EVENT_MOUSE_BUTTON_DOWN ||
+           e.type==ALLEGRO_EVENT_MOUSE_BUTTON_UP) {
+            mouse={double(e.mouse.x),double(e.mouse.y)};
+            inside=true;
+            if(e.type==ALLEGRO_EVENT_MOUSE_BUTTON_DOWN && e.mouse.button==1)
+                menuAction(MenuLayout(camera.viewportSize()).actionAt(*screen,mouse));
+        }
+        return;
+    }
     if (e.type == ALLEGRO_EVENT_TIMER) { tick(); return; }
     if (!focused) return;
     switch (e.type) {
     case ALLEGRO_EVENT_KEY_DOWN:
         if(keys.at(e.keyboard.keycode)) break;
         keys.at(e.keyboard.keycode) = true;
+        // The card modal receives 1/2/3 before the normal weapon switch.
+        if(units.cards.pending()) {
+            const int key=e.keyboard.keycode;
+            if(key>=ALLEGRO_KEY_1 && key<=ALLEGRO_KEY_3) chooseCard(key-ALLEGRO_KEY_1);
+            else if(key>=ALLEGRO_KEY_PAD_1 && key<=ALLEGRO_KEY_PAD_3) chooseCard(key-ALLEGRO_KEY_PAD_1);
+            else if(key==ALLEGRO_KEY_F11) toggleFullscreen();
+            else if(key==ALLEGRO_KEY_F5) { nextMode=Mode::Survival; running=false; }
+            return;
+        }
+        if(shopOpen) {
+            if(e.keyboard.keycode==ALLEGRO_KEY_F8 || e.keyboard.keycode==ALLEGRO_KEY_ESCAPE) {
+                toggleShop();
+                keys.at(e.keyboard.keycode)=true;
+            } else if(e.keyboard.keycode==ALLEGRO_KEY_F11) toggleFullscreen();
+            else if(e.keyboard.keycode==ALLEGRO_KEY_F5) { nextMode=Mode::Survival; running=false; }
+            return;
+        }
         if(typing) { consoleKey(e.keyboard.keycode); break; }
+        if(e.keyboard.keycode==ALLEGRO_KEY_F8 && gameMode==Mode::Survival) {
+            toggleShop();
+            keys.at(ALLEGRO_KEY_F8)=true;
+            return;
+        }
+        if(e.keyboard.keycode==ALLEGRO_KEY_F7 && gameMode==Mode::Survival) {
+            openCardCheat();
+            keys.at(ALLEGRO_KEY_F7)=true; // Suppress physical key repeat.
+            return;
+        }
         if(gameMode==Mode::Survival) {
             switch(e.keyboard.keycode) {
             case ALLEGRO_KEY_F6: case ALLEGRO_KEY_TAB: case ALLEGRO_KEY_K:
@@ -373,6 +449,8 @@ void Game::handle(const ALLEGRO_EVENT& e) {
             spawnJobs.clear();
             gameMode=Mode::Survival;
             match.start();
+            lastWarningWave=0;
+            audio.startMusic();
             spawnMessage="Survival started with current map";
             messageUntil=al_get_time()+4;
             return;
@@ -484,6 +562,27 @@ void Game::handle(const ALLEGRO_EVENT& e) {
     case ALLEGRO_EVENT_MOUSE_BUTTON_UP:
         mouse = {double(e.mouse.x),double(e.mouse.y)};
         inside = mouse.x >= 0 && mouse.y >= 0 && mouse.x < camera.viewportSize().x && mouse.y < camera.viewportSize().y;
+        if(units.cards.pending()) {
+            if(e.type==ALLEGRO_EVENT_MOUSE_BUTTON_DOWN && e.mouse.button==blockButton) {
+                int index=cardAt(mouse);
+                if(index>=0) chooseCard(static_cast<std::size_t>(index));
+            }
+            break;
+        }
+        if(shopOpen) {
+            if(e.type==ALLEGRO_EVENT_MOUSE_BUTTON_DOWN && e.mouse.button==blockButton) shopClick(mouse);
+            break;
+        }
+        if(!typing && e.type==ALLEGRO_EVENT_MOUSE_BUTTON_DOWN &&
+           e.mouse.button==blockButton && shopButtonAt(mouse)) {
+            toggleShop();
+            break;
+        }
+        if(!typing && e.type==ALLEGRO_EVENT_MOUSE_BUTTON_DOWN &&
+           e.mouse.button==blockButton && cardCheatAt(mouse)) {
+            openCardCheat();
+            break;
+        }
         if(typing || match.paused() || match.settled()) break;
         if (!inside) { selectionStart.reset(); dragging = false; wallStroke=false; brush.reset(); lastCell.reset(); break; }
         // Finish even when released over the toolbar or during a camera drag.
@@ -613,6 +712,7 @@ void Game::tick() {
     if(match.paused() || match.settled()) return;
     buildings.update(1.0/config::hz);
     units.update(1.0/config::hz);
+    for(auto cue:units.soundCues()) audio.play(cue);
     for(const auto& u:units.all()) if(u.removed) selectedUnits.erase(u.id);
     fieldArtView.update(units,buildings,map,1.0/config::hz);
     units.cleanup();
@@ -621,13 +721,29 @@ void Game::tick() {
     if (selected && !buildings.find(selected)) selected = 0;
     bool awaitingPlayer=gameMode==Mode::Survival && !match.playerAlive();
     if(match.tick()) {
+        audio.stopMusic();
         spawnJobs.clear();
         typing=false;
         releaseInput();
         return;
     }
+    if(gameMode==Mode::Survival) {
+        const auto warning=hudWaveWarning(match);
+        if(warning.phase!=WaveWarning::Phase::Hidden && warning.wave!=lastWarningWave) {
+            lastWarningWave=warning.wave;
+            audio.play(SoundCue::HordeWarning);
+        }
+    }
     if(awaitingPlayer && !selected && selectedUnits.empty())
         if(auto hero=units.player(Team::Blue)) selectedUnits.insert(hero->id);
+    if(gameMode==Mode::Survival && units.cards.update(match.elapsed())) {
+        audio.play(SoundCue::CardDraw);
+        cardResumePaused=false;
+        typing=false;
+        releaseInput();
+        match.pause(true);
+        return;
+    }
     auto finished=spawnJobs.update(1.0/config::hz);
     if(!finished.empty()) {
         SpawnProgress summary{};
@@ -667,7 +783,241 @@ void Game::paint() {
     lastCell = cell;
 }
 
+namespace {
+struct CardRect { float x,y,w,h; };
+CardRect cardRect(Vec2 viewport,std::size_t count,std::size_t index) {
+    const float gap=12;
+    const float w=std::min(280.f,(float(viewport.x)-32.f-gap*float(count-1))/float(count));
+    const float h=180;
+    const float total=w*float(count)+gap*float(count-1);
+    return {float(viewport.x)*.5f-total*.5f+float(index)*(w+gap),float(viewport.y)*.5f-h*.5f,w,h};
+}
+}
+int Game::cardAt(Vec2 point) const {
+    const auto count=units.cards.options().size();
+    for(std::size_t i=0;i<count;++i) {
+        auto r=cardRect(camera.viewportSize(),count,i);
+        if(point.x>=r.x && point.x<=r.x+r.w && point.y>=r.y && point.y<=r.y+r.h)
+            return static_cast<int>(i);
+    }
+    return -1;
+}
+void Game::chooseCard(std::size_t index) {
+    if(units.chooseCard(index)) {
+        match.pause(cardResumePaused);
+        cardResumePaused=false;
+    }
+}
+void Game::openCardCheat() {
+    if(gameMode!=Mode::Survival || match.settled() || !units.cards.forceDraw()) return;
+    audio.play(SoundCue::CardDraw);
+    cardResumePaused=match.paused();
+    typing=false;
+    releaseInput();
+    match.pause(true);
+}
+bool Game::cardCheatAt(Vec2 point) const {
+    if(gameMode!=Mode::Survival || match.settled() || units.cards.pending()) return false;
+    const double center=camera.viewportSize().x*.5;
+    return point.x>=center-86 && point.x<=center+86 && point.y>=8 && point.y<=36;
+}
+void Game::drawCardCheatButton() const {
+    if(gameMode!=Mode::Survival || match.settled() || units.cards.pending()) return;
+    const float center=float(camera.viewportSize().x)*.5f;
+    const auto accent=al_map_rgb(245,193,91);
+    al_draw_filled_rectangle(center-86,8,center+86,36,
+        cardCheatAt(mouse)?al_map_rgb(56,65,54):al_map_rgb(26,35,37));
+    al_draw_rectangle(center-86,8,center+86,36,accent,2);
+    al_draw_text(font.get(),accent,center,17,ALLEGRO_ALIGN_CENTER,"CHEAT: DRAW [F7]");
+    for(std::size_t i=0;i<cardConfig::info.size();++i) {
+        if(units.cards.owned(static_cast<Card>(i))) {
+            al_draw_textf(font.get(),al_map_rgb(240,240,230),center,41,ALLEGRO_ALIGN_CENTER,
+                          "Active: %s",cardConfig::info[i].name);
+            break;
+        }
+    }
+}
+namespace {
+struct ShopRect {
+    float x,y,w,h;
+    bool contains(Vec2 point) const {
+        return point.x>=x && point.x<=x+w && point.y>=y && point.y<=y+h;
+    }
+};
+struct ShopLayout {
+    ShopRect panel{0,0,820,454};
+    float scale,offsetX,offsetY;
+    explicit ShopLayout(Vec2 view) {
+        // 2x at sufficient resolution; keep the entire shop on smaller screens.
+        scale=std::max(.1f,std::min({2.f,(float(view.x)-24)/panel.w,(float(view.y)-24)/panel.h}));
+        offsetX=(float(view.x)-panel.w*scale)*.5f;
+        offsetY=(float(view.y)-panel.h*scale)*.5f;
+    }
+    Vec2 local(Vec2 point) const { return {(point.x-offsetX)/scale,(point.y-offsetY)/scale}; }
+    ShopRect tab(int i) const {
+        float w=(panel.w-40)/5;
+        return {panel.x+20+i*w,panel.y+62,w-4,33};
+    }
+    ShopRect item(int row) const { return {panel.x+20,panel.y+107+row*68,panel.w-40,60}; }
+    ShopRect buy(int row) const {
+        auto r=item(row);
+        return {r.x+r.w-132,r.y+10,120,40};
+    }
+    ShopRect close() const { return {panel.x+panel.w-112,panel.y+14,92,30}; }
+};
+constexpr const char* shopTabs[]={"TOWERS","HERO","WALLS","BASE","SKILLS"};
+void shopFill(ShopRect r,ALLEGRO_COLOR color) {
+    al_draw_filled_rectangle(r.x,r.y,r.x+r.w,r.y+r.h,color);
+}
+void shopBorder(ShopRect r,ALLEGRO_COLOR color) {
+    al_draw_rectangle(r.x,r.y,r.x+r.w,r.y+r.h,color,1);
+}
+}
+bool Game::shopButtonAt(Vec2 point) const {
+    if(gameMode!=Mode::Survival || match.settled() || units.cards.pending()) return false;
+    return ShopRect{float(camera.viewportSize().x)*.5f+94,8,126,28}.contains(point);
+}
+void Game::toggleShop() {
+    if(shopOpen) {
+        shopOpen=false;
+        releaseInput();
+        match.pause(shopWasPaused);
+        return;
+    }
+    if(gameMode!=Mode::Survival || match.settled() || units.cards.pending()) return;
+    shopWasPaused=match.paused();
+    shopOpen=true;
+    shopMessage.clear();
+    releaseInput();
+    match.pause(true);
+}
+void Game::shopClick(Vec2 point) {
+    ShopLayout layout(camera.viewportSize());
+    if(shopButtonAt(point)) { toggleShop(); return; }
+    point=layout.local(point);
+    if(layout.close().contains(point)) { toggleShop(); return; }
+    for(int i=0;i<5;++i) if(layout.tab(i).contains(point)) {
+        shopCategory=static_cast<shopConfig::Category>(i);
+        shopMessage.clear();
+        return;
+    }
+    int row=0;
+    for(std::size_t i=0;i<shopConfig::items.size();++i) {
+        const auto& entry=shopConfig::items[i];
+        if(entry.category!=shopCategory) continue;
+        if(layout.buy(row++).contains(point)) {
+            auto item=static_cast<ShopItem>(i);
+            if(units.shop.maxed(item)) shopMessage="Already fully purchased.";
+            else if(units.buyShopItem(item)) {
+                shopMessage=std::string("Purchased: ")+entry.name;
+                audio.play(SoundCue::ShopBuy);
+            }
+            else shopMessage="Not enough gold.";
+            return;
+        }
+    }
+}
+void Game::drawShopButton() const {
+    if(gameMode!=Mode::Survival || match.settled() || units.cards.pending()) return;
+    ShopRect r{float(camera.viewportSize().x)*.5f+94,8,126,28};
+    auto accent=al_map_rgb(108,220,215);
+    shopFill(r,shopButtonAt(mouse)?al_map_rgb(40,75,76):al_map_rgb(26,35,37));
+    shopBorder(r,accent);
+    al_draw_text(font.get(),accent,r.x+r.w*.5f,r.y+9,ALLEGRO_ALIGN_CENTER,"SHOP [F8]");
+}
+void Game::drawShop() const {
+    if(!shopOpen) return;
+    auto view=camera.viewportSize();
+    ShopLayout layout(view);
+    auto panel=layout.panel;
+    auto f=font.get();
+    auto white=al_map_rgb(238,245,242), muted=al_map_rgb(159,179,181);
+    auto gold=al_map_rgb(245,193,91), teal=al_map_rgb(108,220,215);
+    al_draw_filled_rectangle(0,0,float(view.x),float(view.y),al_map_rgba(8,14,18,210));
+    const ALLEGRO_TRANSFORM previous=*al_get_current_transform();
+    ALLEGRO_TRANSFORM transform;
+    al_identity_transform(&transform);
+    al_scale_transform(&transform,layout.scale,layout.scale);
+    al_translate_transform(&transform,layout.offsetX,layout.offsetY);
+    al_use_transform(&transform);
+    const Vec2 localMouse=layout.local(mouse);
+    shopFill(panel,al_map_rgb(21,33,40));
+    shopBorder(panel,teal);
+    al_draw_text(f,white,panel.x+20,panel.y+17,0,"FORTRESS SHOP");
+    if(units.economy.infinite()) al_draw_text(f,gold,panel.x+20,panel.y+37,0,"Gold: Unlimited");
+    else al_draw_textf(f,gold,panel.x+20,panel.y+37,0,"Gold: %lld",static_cast<long long>(units.economy.balance()));
+    auto close=layout.close();
+    shopFill(close,al_map_rgb(58,69,73));
+    shopBorder(close,muted);
+    al_draw_text(f,white,close.x+close.w*.5f,close.y+10,ALLEGRO_ALIGN_CENTER,"CLOSE [ESC]");
+    for(int i=0;i<5;++i) {
+        auto tab=layout.tab(i);
+        bool active=i==static_cast<int>(shopCategory);
+        shopFill(tab,active?al_map_rgb(34,84,85):al_map_rgb(34,47,55));
+        shopBorder(tab,active?teal:muted);
+        al_draw_text(f,active?teal:white,tab.x+tab.w*.5f,tab.y+12,ALLEGRO_ALIGN_CENTER,shopTabs[i]);
+    }
+    int row=0;
+    for(std::size_t i=0;i<shopConfig::items.size();++i) {
+        const auto& entry=shopConfig::items[i];
+        if(entry.category!=shopCategory) continue;
+        auto item=static_cast<ShopItem>(i);
+        auto r=layout.item(row), buy=layout.buy(row++);
+        bool maxed=units.shop.maxed(item);
+        bool afford=units.economy.canAfford(units.shop.price(item));
+        shopFill(r,al_map_rgb(34,47,55));
+        al_draw_text(f,white,r.x+12,r.y+9,0,entry.name);
+        al_draw_text(f,muted,r.x+12,r.y+25,0,entry.description);
+        if(entry.maxLevel==1) al_draw_text(f,teal,r.x+12,r.y+42,0,maxed?"UNLOCKED":"Permanent for this match");
+        else al_draw_textf(f,teal,r.x+12,r.y+42,0,"Level %d / %d",units.shop.level(item),entry.maxLevel);
+        auto accent=maxed?muted:(afford?gold:al_map_rgb(220,125,110));
+        shopFill(buy,maxed?al_map_rgb(45,54,58):(afford && buy.contains(localMouse)?al_map_rgb(91,79,43):al_map_rgb(26,35,40)));
+        shopBorder(buy,accent);
+        if(maxed) al_draw_text(f,accent,buy.x+buy.w*.5f,buy.y+15,ALLEGRO_ALIGN_CENTER,entry.maxLevel==1?"OWNED":"MAX LEVEL");
+        else al_draw_textf(f,accent,buy.x+buy.w*.5f,buy.y+15,ALLEGRO_ALIGN_CENTER,"BUY %d G",units.shop.price(item));
+    }
+    al_draw_text(f,muted,panel.x+20,panel.y+388,0,"Upgrades affect current and future Blue units of the same type.");
+    al_draw_text(f,muted,panel.x+20,panel.y+404,0,"Purchased skills attack automatically and are separate from cards.");
+    al_draw_text(f,shopMessage=="Not enough gold."?al_map_rgb(220,125,110):gold,panel.x+20,panel.y+424,0,shopMessage.c_str());
+    al_use_transform(&previous);
+}
+
+void Game::drawCardMenu() const {
+    const auto& options=units.cards.options();
+    if(options.empty()) return;
+    auto viewport=camera.viewportSize();
+    al_draw_filled_rectangle(0,0,float(viewport.x),float(viewport.y),al_map_rgba(10,15,20,205));
+    auto f=font.get();
+    const auto white=al_map_rgb(240,240,230), muted=al_map_rgb(182,194,189);
+    const float center=float(viewport.x)*.5f, top=float(viewport.y)*.5f-90;
+    al_draw_text(f,white,center,top-50,ALLEGRO_ALIGN_CENTER,"CHOOSE ONE CARD - REPLACES CURRENT CARD");
+    al_draw_textf(f,muted,center,top-30,ALLEGRO_ALIGN_CENTER,
+        "Weapon upgrades attach to: %s",balance::playerWeapons[units.cardWeaponSlot()].name);
+    int hovered=cardAt(mouse);
+    for(std::size_t i=0;i<options.size();++i) {
+        auto r=cardRect(viewport,options.size(),i);
+        const auto& info=cardConfig::info[static_cast<std::size_t>(options[i])];
+        auto accent=info.independent ? al_map_rgb(108,220,215) : al_map_rgb(241,190,94);
+        float cx=r.x+r.w*.5f;
+        al_draw_filled_rectangle(r.x,r.y,r.x+r.w,r.y+r.h,al_map_rgb(28,39,45));
+        al_draw_rectangle(r.x,r.y,r.x+r.w,r.y+r.h,accent,hovered==static_cast<int>(i)?4:2);
+        al_draw_textf(f,accent,cx,r.y+12,ALLEGRO_ALIGN_CENTER,"%d",static_cast<int>(i)+1);
+        al_draw_text(f,white,cx,r.y+36,ALLEGRO_ALIGN_CENTER,info.name);
+        al_draw_text(f,accent,cx,r.y+55,ALLEGRO_ALIGN_CENTER,info.independent?"INDEPENDENT SKILL":"WEAPON UPGRADE");
+        al_draw_text(f,muted,cx,r.y+82,ALLEGRO_ALIGN_CENTER,info.line1);
+        al_draw_text(f,muted,cx,r.y+99,ALLEGRO_ALIGN_CENTER,info.line2);
+        al_draw_text(f,muted,cx,r.y+116,ALLEGRO_ALIGN_CENTER,info.line3);
+        al_draw_text(f,white,cx,r.y+151,ALLEGRO_ALIGN_CENTER,"SELECT");
+    }
+    al_draw_text(f,white,center,top+200,ALLEGRO_ALIGN_CENTER,"Click a card or press 1 / 2 / 3");
+}
+
 void Game::render() {
+    if(auto screen=menuScreen()) {
+        menuArt.draw(*screen,camera.viewportSize(),mouse,font.get());
+        al_flip_display();
+        return;
+    }
     const auto ground = al_map_rgb(55,141,87), blocked = al_map_rgb(184,71,65);
     const auto line = al_map_rgb(38,54,51);
     al_clear_to_color(al_map_rgb(22,27,29));
@@ -699,8 +1049,45 @@ void Game::render() {
     if(showSprites) art.drawEffects(camera,buildings,units);
     if(showFlow) drawFlow();
     for(const auto& effect:units.effects()) {
+        if(effect.kind==CombatEffect::WaveShot && effect.cardFx==CardFx::Wave) {
+            cardArt.drawWaveFront(camera,effect,showSprites);
+            continue;
+        }
+        if(showSprites && cardArt.drawEffect(camera,effect)) continue;
+        if(effect.kind==CombatEffect::CardGroup) continue;
         if(showSprites && (art.replacesMarker(effect) ||
             (effect.buildingId && effect.kind==CombatEffect::Death && fieldArtView.ready(effect.buildingType)))) continue;
+        if(effect.kind==CombatEffect::CardExplosion || effect.kind==CombatEffect::Burning) {
+            Vec2 pos=camera.toScreen(effect.to);
+            float radius=float(camera.pixelsPerTile()*(effect.kind==CombatEffect::Burning?.45:effect.radius));
+            al_draw_filled_ellipse(float(pos.x),float(pos.y),radius,radius*float(camera.groundRatio()),al_map_rgba(255,100,22,100));
+            al_draw_ellipse(float(pos.x),float(pos.y),radius,radius*float(camera.groundRatio()),al_map_rgb(255,166,48),3);
+            continue;
+        }
+        if(effect.kind==CombatEffect::BeamShot || effect.kind==CombatEffect::WaveShot ||
+           effect.kind==CombatEffect::CardBullet || effect.kind==CombatEffect::CardShell) {
+            Vec2 start=camera.toScreen(effect.from),end=camera.toScreen(effect.to);
+            float ax=float(start.x),ay=float(start.y),bx=float(end.x),by=float(end.y);
+            if(effect.kind==CombatEffect::BeamShot) {
+                al_draw_line(ax,ay,bx,by,al_map_rgb(65,190,250),float(camera.pixelsPerTile()*.8));
+                al_draw_line(ax,ay,bx,by,al_map_rgb(225,255,255),3);
+            } else if(effect.kind==CombatEffect::WaveShot) {
+                float dx=bx-ax,dy=by-ay,len=std::max(1.f,std::hypot(dx,dy));
+                float px=ax,py=ay;
+                for(int i=1;i<=32;++i) {
+                    float t=i/32.f;
+                    float wave=std::sin(t*6*3.14159265f)*float(camera.pixelsPerTile()*.45);
+                    float x=ax+dx*t-dy/len*wave,y=ay+dy*t+dx/len*wave;
+                    al_draw_line(px,py,x,y,al_map_rgba(132,120,255,140),float(camera.pixelsPerTile()*.65));
+                    al_draw_line(px,py,x,y,al_map_rgb(211,203,255),2);
+                    px=x; py=y;
+                }
+            } else if(effect.kind==CombatEffect::CardShell) {
+                al_draw_line(ax,ay,bx,by,al_map_rgb(255,153,53),5);
+                al_draw_filled_circle(bx,by,5,al_map_rgb(255,200,68));
+            } else al_draw_line(ax,ay,bx,by,al_map_rgb(255,225,100),2);
+            continue;
+        }
         if(effect.kind==CombatEffect::Blast) {
             if(showAttacks) drawDamageArea(camera,effect.area);
             continue;
@@ -714,6 +1101,7 @@ void Game::render() {
         else al_draw_ellipse(x,y,radius,radius*float(camera.groundRatio()),
                effect.kind==CombatEffect::Death ? al_map_rgb(220,66,80) : al_map_rgb(255,245,230),2);
     }
+    if(showSprites) cardArt.drawBurning(camera,units,match.elapsed());
     for(const auto& item:renderItems)
         if(item.building && (item.kind==RenderItem::Structure || item.kind==RenderItem::Ground))
             drawBuildingInfo(*item.building);
@@ -777,6 +1165,11 @@ void Game::render() {
               << (!map.isInside(cell) ? "Outside" : map.isWalkable(cell) ? "Walkable" : "Blocked");
     }
     if (label.str()!=title) { title=label.str(); al_set_window_title(display.get(),title.c_str()); }
+    if(gameMode==Mode::Survival) hudArt.draw(camera,match,units,font.get(),now);
+    drawCardCheatButton();
+    drawShopButton();
+    drawCardMenu();
+    drawShop();
     al_flip_display();
 }
 
@@ -868,6 +1261,13 @@ void Game::drawBuildingInfo(const Building& building) const {
         auto cyan=al_map_rgb(98,242,255);
         al_draw_line(x+dx*r*.35f,y+dy*r*.35f,x+dx*r,y+dy*r,cyan,2);
         al_draw_filled_circle(x+dx*r,y+dy*r,3,cyan);
+    }
+    if(showAttackRange && selected==building.id() && isTower(building.type())) {
+        const float rx=float(units.buildingWeapon(building).range*camera.pixelsPerTile());
+        const float ry=rx*float(camera.groundRatio());
+        // Acquisition uses distance to the square footprint.
+        al_draw_rounded_rectangle(float(tl.x)-rx,float(tl.y)-ry,float(br.x)+rx,float(br.y)+ry,
+                                  rx,ry,al_map_rgb(98,242,255),1);
     }
     if (selected==building.id()) outline(tl,br,al_map_rgb(255,222,98),false);
 }

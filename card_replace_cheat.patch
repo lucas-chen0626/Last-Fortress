@@ -1,0 +1,290 @@
+diff --git a/CardSystem.hpp b/CardSystem.hpp
+index 1b2671d..fbe4a98 100644
+--- a/CardSystem.hpp
++++ b/CardSystem.hpp
+@@ -10,18 +10,18 @@ enum class Card : std::size_t { Beam, MultiShot, Pierce, Explosive, Ricochet, Ri
+ namespace cardConfig {
+ constexpr double drawInterval=40;
+ constexpr int choices=3, rays=5, bounces=3, ringRays=8, waveRays=3;
+-constexpr double pierceRangeMultiplier=3;
+-constexpr double multiDamage=.60, secondaryDamage=.70, explosionRadius=2, bounceRange=4;
++constexpr double pierceRangeMultiplier=1.5;
++constexpr double multiDamage=.60, secondaryDamage=.70, explosionRadius=1.5, bounceRange=4;
+ constexpr double burnRate=.20, burnDuration=3, skillDamage=30;
+ constexpr double beamCooldown=4, ringCooldown=3, waveCooldown=5;
+-constexpr double beamDamage=2.5, beamRange=50, beamWidth=1.3;
+-constexpr double ringRange=18, waveRange=21, waveWidth=1.5, bulletWidth=.18;
++constexpr double beamDamage=2.5, beamRange=20, beamWidth=1.0;
++constexpr double ringRange=9, waveRange=10, waveWidth=1.0, bulletWidth=.18;
+ struct Info { const char* name; const char* line1; const char* line2; const char* line3; bool independent; };
+ inline constexpr std::array<Info,8> info={{
+     {"Beam Attack","250% skill damage","Wide piercing beam","Cooldown: 4 sec",true},
+     {"Multi Shot","5 fan-shaped shots","60% damage per shot","Weapon upgrade",false},
+     {"Piercing Shot","Pass through enemies","Until maximum range","Weapon upgrade",false},
+-    {"Explosive Shell","Impact creates blast","Radius 2 / 70% splash","Weapon upgrade",false},
++    {"Explosive Shell","Impact creates blast","Radius 1.5 / 70% splash","Weapon upgrade",false},
+     {"Ricochet","Bounce up to 3 times","70% damage per bounce","Weapon upgrade",false},
+     {"Ring Shot","Fire in 8 directions","Independent of weapon","Cooldown: 3 sec",true},
+     {"Wave Attack","3 wide piercing waves","Independent of weapon","Cooldown: 5 sec",true},
+@@ -34,17 +34,24 @@ public:
+     void reset() { owners.fill(unowned); offered.clear(); nextDraw=cardConfig::drawInterval; }
+     bool update(double elapsed) {
+         if(pending() || elapsed+1e-8<nextDraw) return false;
++        if(!forceDraw()) return false;
++        nextDraw+=cardConfig::drawInterval;
++        return true;
++    }
++    // Cheat draft does not advance the normal 40-second schedule.
++    bool forceDraw() {
++        if(pending()) return false;
+         for(std::size_t i=0;i<owners.size();++i)
+             if(owners[i]==unowned) offered.push_back(static_cast<Card>(i));
+         if(offered.empty()) return false;
+         std::shuffle(offered.begin(),offered.end(),rng);
+         if(offered.size()>cardConfig::choices) offered.resize(cardConfig::choices);
+-        nextDraw+=cardConfig::drawInterval;
+         return true;
+     }
+     bool choose(std::size_t index,std::size_t weaponSlot) {
+         if(index>=offered.size() || weaponSlot>=3) return false;
+         const auto i=static_cast<std::size_t>(offered[index]);
++        owners.fill(unowned); // Only one card active at a time.
+         owners[i]=cardConfig::info[i].independent ? skill : static_cast<int>(weaponSlot);
+         offered.clear();
+         return true;
+diff --git a/CombatTests.cpp b/CombatTests.cpp
+index 3c24f56..945eab4 100644
+--- a/CombatTests.cpp
++++ b/CombatTests.cpp
+@@ -870,13 +870,27 @@ void cardTests() {
+         auto card=deck.options().front();
+         assert(!deck.choose(3,1));
+         assert(deck.choose(0,1) && !deck.pending() && deck.owned(card));
++        for(std::size_t c=0;c<cardConfig::info.size();++c)
++            assert(deck.owned(static_cast<Card>(c))==(static_cast<Card>(c)==card));
+         if(cardConfig::info[static_cast<std::size_t>(card)].independent)
+             assert(deck.hasSkill(card));
+         else assert(deck.onWeapon(card,1) && !deck.onWeapon(card,0));
+         assert(!deck.update(i*40.));
+     }
+     deck.reset();
+-    assert(!deck.update(39.9) && deck.update(40));
++    assert(deck.forceDraw() && !deck.forceDraw());
++    auto first=deck.options().front();
++    assert(deck.choose(0,0) && deck.owned(first));
++    assert(!deck.update(39.9) && deck.update(40)); // Cheat did not postpone scheduled draw.
++    assert(deck.choose(0,1) && !deck.owned(first));
++    for(int i=0;i<25;++i) {
++        assert(deck.forceDraw() && deck.options().size()==3);
++        auto next=deck.options().front();
++        assert(deck.choose(0,2));
++        for(std::size_t c=0;c<cardConfig::info.size();++c)
++            assert(deck.owned(static_cast<Card>(c))==(static_cast<Card>(c)==next));
++    }
++    assert(!deck.update(79.9) && deck.update(80));
+     auto grant=[](World& s,Card wanted,std::size_t slot=0) {
+         for(unsigned seed=0;seed<1000;++seed) {
+             s.units.cards=CardSystem(seed);
+@@ -908,7 +922,11 @@ void cardTests() {
+         };
+         if(card==Card::Beam) assert(spriteCount(CardFx::Beam)==1);
+         if(card==Card::MultiShot) assert(spriteCount(CardFx::MultiShot)==1 && spriteCount(CardFx::MultiRay)==5);
+-        if(card==Card::Pierce) assert(spriteCount(CardFx::Pierce)==1 && u[4].hp()<250);
++        if(card==Card::Pierce) {
++            const double range=balance::playerWeapons[0].stats.range*cardConfig::pierceRangeMultiplier
++                +unitStats(U::Player).radius+unitStats(U::HeavyZombie).radius;
++            assert(spriteCount(CardFx::Pierce)==1 && (u[4].hp()<250)==(10.5<=range));
++        }
+         if(card==Card::Explosive) assert(spriteCount(CardFx::Explosion)==1);
+         if(card==Card::Ricochet) assert(spriteCount(CardFx::Ricochet)==3);
+         if(card==Card::Ring) assert(spriteCount(CardFx::Ring)==1 && spriteCount(CardFx::RingRay)==8);
+@@ -916,7 +934,10 @@ void cardTests() {
+         switch(card) {
+         case Card::MultiShot: assert(count(s,CombatEffect::CardBullet)==5 && u[1].hp()<250); break;
+         case Card::Pierce: assert(u[1].hp()<250 && u[2].hp()<250); break;
+-        case Card::Explosive: assert(count(s,CombatEffect::CardExplosion)==1 && u[2].hp()<250); break;
++        case Card::Explosive:
++            assert(count(s,CombatEffect::CardExplosion)==1 &&
++                   (u[2].hp()<250)==(2.5<=cardConfig::explosionRadius+unitStats(U::HeavyZombie).radius));
++            break;
+         case Card::Ricochet: assert(count(s,CombatEffect::CardBullet)==4 && u[4].hp()<250); break;
+         case Card::Beam: assert(count(s,CombatEffect::BeamShot)==1 && u[2].hp()<250); break;
+         case Card::Ring: assert(count(s,CombatEffect::CardBullet)==8 && u[1].hp()<250); break;
+@@ -948,7 +969,19 @@ void cardTests() {
+         s.tick();
+         assert(count(s,CombatEffect::CardBullet)==5);
+     }
+-    std::cout<<"Card draw, slots, eight effects and burn duration passed\n";
++    {
++        World s;
++        assert(s.units.spawn(U::Player,{70,70}));
++        assert(s.units.spawn(U::NormalZombie,{73,70},Team::Red,Behavior::Wander));
++        grant(s,Card::Burn);
++        s.tick();
++        assert(s.units.all()[1].burn.remaining>0);
++        double hp=s.units.all()[1].hp();
++        assert(s.units.cards.forceDraw());
++        assert(s.units.chooseCard(0) && !s.units.cards.owned(Card::Burn));
++        assert(s.units.all()[1].burn.remaining==0 && s.units.all()[1].hp()==hp);
++    }
++    std::cout<<"Card draw, replacement, cheats, slots, eight effects and burn duration passed\n";
+ }
+ }
+ void testCombat() {
+diff --git a/Game.cpp b/Game.cpp
+index 798729b..32e46ea 100644
+--- a/Game.cpp
++++ b/Game.cpp
+@@ -353,6 +353,11 @@ void Game::handle(const ALLEGRO_EVENT& e) {
+             return;
+         }
+         if(typing) { consoleKey(e.keyboard.keycode); break; }
++        if(e.keyboard.keycode==ALLEGRO_KEY_F7 && gameMode==Mode::Survival) {
++            openCardCheat();
++            keys.at(ALLEGRO_KEY_F7)=true; // Suppress physical key repeat.
++            return;
++        }
+         if(gameMode==Mode::Survival) {
+             switch(e.keyboard.keycode) {
+             case ALLEGRO_KEY_F6: case ALLEGRO_KEY_TAB: case ALLEGRO_KEY_K:
+@@ -501,6 +506,11 @@ void Game::handle(const ALLEGRO_EVENT& e) {
+             }
+             break;
+         }
++        if(!typing && e.type==ALLEGRO_EVENT_MOUSE_BUTTON_DOWN &&
++           e.mouse.button==blockButton && cardCheatAt(mouse)) {
++            openCardCheat();
++            break;
++        }
+         if(typing || match.paused() || match.settled()) break;
+         if (!inside) { selectionStart.reset(); dragging = false; wallStroke=false; brush.reset(); lastCell.reset(); break; }
+         // Finish even when released over the toolbar or during a camera drag.
+@@ -646,6 +656,7 @@ void Game::tick() {
+     if(awaitingPlayer && !selected && selectedUnits.empty())
+         if(auto hero=units.player(Team::Blue)) selectedUnits.insert(hero->id);
+     if(gameMode==Mode::Survival && units.cards.update(match.elapsed())) {
++        cardResumePaused=false;
+         typing=false;
+         releaseInput();
+         match.pause(true);
+@@ -710,8 +721,37 @@ int Game::cardAt(Vec2 point) const {
+     return -1;
+ }
+ void Game::chooseCard(std::size_t index) {
+-    if(units.cards.choose(index,units.cardWeaponSlot())) {
+-        match.pause(false);
++    if(units.chooseCard(index)) {
++        match.pause(cardResumePaused);
++        cardResumePaused=false;
++    }
++}
++void Game::openCardCheat() {
++    if(gameMode!=Mode::Survival || match.settled() || !units.cards.forceDraw()) return;
++    cardResumePaused=match.paused();
++    typing=false;
++    releaseInput();
++    match.pause(true);
++}
++bool Game::cardCheatAt(Vec2 point) const {
++    if(gameMode!=Mode::Survival || match.settled() || units.cards.pending()) return false;
++    const double center=camera.viewportSize().x*.5;
++    return point.x>=center-86 && point.x<=center+86 && point.y>=8 && point.y<=36;
++}
++void Game::drawCardCheatButton() const {
++    if(gameMode!=Mode::Survival || match.settled() || units.cards.pending()) return;
++    const float center=float(camera.viewportSize().x)*.5f;
++    const auto accent=al_map_rgb(245,193,91);
++    al_draw_filled_rectangle(center-86,8,center+86,36,
++        cardCheatAt(mouse)?al_map_rgb(56,65,54):al_map_rgb(26,35,37));
++    al_draw_rectangle(center-86,8,center+86,36,accent,2);
++    al_draw_text(font.get(),accent,center,17,ALLEGRO_ALIGN_CENTER,"CHEAT: DRAW [F7]");
++    for(std::size_t i=0;i<cardConfig::info.size();++i) {
++        if(units.cards.owned(static_cast<Card>(i))) {
++            al_draw_textf(font.get(),al_map_rgb(240,240,230),center,41,ALLEGRO_ALIGN_CENTER,
++                          "Active: %s",cardConfig::info[i].name);
++            break;
++        }
+     }
+ }
+ void Game::drawCardMenu() const {
+@@ -722,7 +762,7 @@ void Game::drawCardMenu() const {
+     auto f=font.get();
+     const auto white=al_map_rgb(240,240,230), muted=al_map_rgb(182,194,189);
+     const float center=float(viewport.x)*.5f, top=float(viewport.y)*.5f-90;
+-    al_draw_text(f,white,center,top-50,ALLEGRO_ALIGN_CENTER,"CHOOSE ONE CARD");
++    al_draw_text(f,white,center,top-50,ALLEGRO_ALIGN_CENTER,"CHOOSE ONE CARD - REPLACES CURRENT CARD");
+     al_draw_textf(f,muted,center,top-30,ALLEGRO_ALIGN_CENTER,
+         "Weapon upgrades attach to: %s",balance::playerWeapons[units.cardWeaponSlot()].name);
+     int hovered=cardAt(mouse);
+@@ -888,6 +928,7 @@ void Game::render() {
+               << (!map.isInside(cell) ? "Outside" : map.isWalkable(cell) ? "Walkable" : "Blocked");
+     }
+     if (label.str()!=title) { title=label.str(); al_set_window_title(display.get(),title.c_str()); }
++    drawCardCheatButton();
+     drawCardMenu();
+     al_flip_display();
+ }
+diff --git a/Game.hpp b/Game.hpp
+index ff018a7..87b59c0 100644
+--- a/Game.hpp
++++ b/Game.hpp
+@@ -71,6 +71,10 @@ private:
+     std::optional<Mode> nextMode;
+     void drawClock() const;
+     void drawCardMenu() const;
++    void drawCardCheatButton() const;
++    bool cardCheatAt(Vec2 point) const;
++    void openCardCheat();
++    bool cardResumePaused=false;
+     void chooseCard(std::size_t index);
+     int cardAt(Vec2 point) const;
+     void reportSpawn(SpawnProgress progress);
+diff --git a/GameKeyboard.hpp b/GameKeyboard.hpp
+index 5035967..31fd005 100644
+--- a/GameKeyboard.hpp
++++ b/GameKeyboard.hpp
+@@ -62,6 +62,7 @@ private:
+         case VK_TAB: return ALLEGRO_KEY_TAB;
+         case VK_F5: return ALLEGRO_KEY_F5;
+         case VK_F6: return ALLEGRO_KEY_F6;
++        case VK_F7: return ALLEGRO_KEY_F7;
+         case VK_F11: return ALLEGRO_KEY_F11;
+         case VK_ESCAPE: return ALLEGRO_KEY_ESCAPE;
+         case VK_DELETE: return ALLEGRO_KEY_DELETE;
+diff --git a/Units.cpp b/Units.cpp
+index cccf174..5b5f0b7 100644
+--- a/Units.cpp
++++ b/Units.cpp
+@@ -423,6 +423,20 @@ std::size_t Units::cardWeaponSlot() const {
+     return deadPlayer ? deadPlayer->slot : 0;
+ }
+ 
++bool Units::chooseCard(std::size_t index) {
++    if(!cards.choose(index,cardWeaponSlot())) return false;
++    // Cancel lingering burn and card-specific visual effects from the old card.
++    // Damage already inflicted and money already earned are not reverted.
++    for(auto& u:units) u.burn={};
++    skillCooldowns.fill(0);
++    visuals.erase(std::remove_if(visuals.begin(),visuals.end(),[](const CombatEffect& e) {
++        return e.cardFx!=CardFx::None || e.kind==CombatEffect::CardBullet ||
++               e.kind==CombatEffect::CardShell || e.kind==CombatEffect::CardGroup;
++    }),visuals.end());
++    newEffectIndex=visuals.size();
++    return true;
++}
++
+ void Units::beginSurvival() {
+     cards.reset();
+     skillCooldowns.fill(0);
+diff --git a/Units.hpp b/Units.hpp
+index d006282..9065a95 100644
+--- a/Units.hpp
++++ b/Units.hpp
+@@ -95,6 +95,7 @@ public:
+     Economy economy;
+     CardSystem cards;
+     std::size_t cardWeaponSlot() const;
++    bool chooseCard(std::size_t index);
+     void beginSurvival();
+     const Building* survivalBase() const { return buildings.find(baseId); }
+     bool respawnPlayer(int searchRings);

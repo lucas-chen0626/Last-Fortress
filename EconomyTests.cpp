@@ -110,9 +110,150 @@ void rewards() {
     assert(!s.buildings.find(wall) && !s.units.demolish(wall,Team::Blue));
     assert(s.units.economy.balance()==before);
 }
+void shopPurchases() {
+    World s;
+    auto& u=s.units;
+    auto& cash=u.economy;
+    assert(!u.buyShopItem(ShopItem::HeroHP)); // Sandbox is not the survival shop.
+    u.beginSurvival();
+    cash.add(10000);
+    assert(u.place(B::CannonTower,{20,20}));
+    assert(u.place(B::Base,{40,40}));
+    assert(u.place(B::Wall,{28,28}));
+    assert(u.place(B::CannonTower,{25,25},Team::Red));
+    auto heroId=u.spawn(U::Player,{32,30.5});
+    assert(heroId);
+    auto* tower=s.buildings.find(s.map.buildingAt({20,20}));
+    auto towerHP=tower->maxHP();
+    tower->life.damage(10);
+    auto oldHP=tower->hp();
+    auto before=cash.balance();
+    assert(u.buyShopItem(ShopItem::TowerHP));
+    assert(cash.balance()==before-140);
+    assert(tower->maxHP()==towerHP*1.25 && tower->hp()==oldHP+towerHP*.25);
+    assert(u.buyShopItem(ShopItem::TowerArmor));
+    assert(u.place(B::CannonTower,{20,25}));
+    auto* newTower=s.buildings.find(s.map.buildingAt({20,25}));
+    auto* redTower=s.buildings.find(s.map.buildingAt({25,25}));
+    assert(newTower->maxHP()==towerHP*1.25 && newTower->life.armor==tower->life.armor);
+    assert(redTower->maxHP()==towerHP);
+    for(auto item:{ShopItem::HeroHP,ShopItem::HeroArmor,ShopItem::WallHP,ShopItem::WallArmor,
+                  ShopItem::BaseHP,ShopItem::BaseArmor,ShopItem::TowerDamage})
+        assert(u.buyShopItem(item));
+    auto* hero=u.player(Team::Blue);
+    assert(hero->life.maximum==unitStats(U::Player).maxHP*1.25);
+    assert(hero->life.armor==unitStats(U::Player).armor+1);
+    assert(u.place(B::Wall,{29,28}));
+    auto* wall=s.buildings.find(s.map.buildingAt({29,28}));
+    assert(wall->maxHP()==buildingTemplate(B::Wall).maxHP*1.30);
+    assert(wall->life.armor==buildingTemplate(B::Wall).armor+1);
+    auto* base=s.buildings.find(s.map.buildingAt({40,40}));
+    assert(base->maxHP()==buildingTemplate(B::Base).maxHP*1.25);
+    assert(base->life.armor==buildingTemplate(B::Base).armor+1);
+    assert(u.buyShopItem(ShopItem::TowerHP) && u.buyShopItem(ShopItem::TowerHP));
+    before=cash.balance();
+    assert(!u.buyShopItem(ShopItem::TowerHP) && cash.balance()==before);
+    assert(cash.spend(before));
+    assert(!u.buyShopItem(ShopItem::Pulse) && !u.shop.unlocked(ShopItem::Pulse));
+    cash.add(5000);
+    for(auto item:{ShopItem::Pulse,ShopItem::Mortar,ShopItem::Lightning}) {
+        assert(u.buyShopItem(item));
+        before=cash.balance();
+        assert(!u.buyShopItem(item) && cash.balance()==before);
+    }
+    assert(u.cards.forceDraw() && u.chooseCard(0));
+    assert(u.cards.forceDraw() && u.chooseCard(0));
+    assert(u.shop.unlocked(ShopItem::Pulse) && u.shop.unlocked(ShopItem::Mortar) && u.shop.unlocked(ShopItem::Lightning));
+    u.beginSurvival();
+    assert(!u.shop.unlocked(ShopItem::Pulse) && tower->maxHP()==towerHP);
+}
+void shopSkillDamage() {
+    for(auto item:{ShopItem::Pulse,ShopItem::Mortar,ShopItem::Lightning}) {
+        World s;
+        auto& u=s.units;
+        u.beginSurvival();
+        assert(u.buyShopItem(item));
+        auto h=u.spawn(U::Player,{30.5,30.5});
+        auto enemy=u.spawn(U::BossZombie,{33.5,30.5},Team::Red);
+        assert(h && enemy);
+        assert(u.command({h},Order::Move,{30.5,35.5}));
+        auto old=u.all().back().life.current;
+        u.update(1./60);
+        assert(u.all().back().life.current<old);
+        bool visual=false;
+        for(const auto& fx:u.effects()) visual|=fx.shopSkill;
+        assert(visual);
+        assert(u.cards.forceDraw() && u.chooseCard(0));
+        visual=false;
+        for(const auto& fx:u.effects()) visual|=fx.shopSkill;
+        assert(visual);
+    }
+}
+
+void rangeUpgrades() {
+    {
+        World s;
+        auto& u=s.units;
+        u.beginSurvival();
+        assert(u.place(B::CannonTower,{20,20}));
+        auto* tower=s.buildings.find(s.map.buildingAt({20,20}));
+        const auto base=u.buildingWeapon(*tower);
+        auto enemy=u.spawn(U::HeavyZombie,{31.4,21},Team::Red,Behavior::Wander);
+        assert(enemy);
+        u.update(1./60);
+        assert(u.all().back().hp()==unitStats(U::HeavyZombie).maxHP);
+        const auto cash=u.economy.balance();
+        assert(u.buyShopItem(ShopItem::TowerRange));
+        assert(u.economy.balance()==cash-200);
+        const auto upgraded=u.buildingWeapon(*tower);
+        assert(upgraded.range==base.range*1.2 && upgraded.area.radius==base.area.radius*1.2);
+        assert(upgraded.damage==base.damage && upgraded.interval==base.interval);
+        u.update(1./60);
+        assert(u.all().back().hp()<unitStats(U::HeavyZombie).maxHP);
+        assert(u.place(B::CannonTower,{20,30}) && u.place(B::CannonTower,{35,35},Team::Red));
+        auto* fresh=s.buildings.find(s.map.buildingAt({20,30}));
+        auto* red=s.buildings.find(s.map.buildingAt({35,35}));
+        assert(u.buildingWeapon(*fresh).range==upgraded.range && u.buildingWeapon(*red).range==base.range);
+    }
+    {
+        World s;
+        auto& u=s.units;
+        assert(u.place(B::Base,{45,45}));
+        u.beginSurvival();
+        auto h=u.spawn(U::Player,{30.5,30.5});
+        auto enemy=u.spawn(U::HeavyZombie,{37.3,30.5},Team::Red,Behavior::Wander);
+        assert(h && enemy);
+        u.update(1./60);
+        assert(u.all().back().hp()==unitStats(U::HeavyZombie).maxHP);
+        assert(u.command({h},Order::Attack,{},TargetId{false,enemy}));
+        double base=u.player(Team::Blue)->currentWeapon().range;
+        auto cash=u.economy.balance();
+        assert(u.buyShopItem(ShopItem::HeroRange) && u.economy.balance()==cash-180);
+        auto hero=u.player(Team::Blue);
+        assert(hero->currentWeapon().range==base*1.2);
+        assert(hero->route && hero->route->goalRange==base*1.2);
+        u.update(1./60);
+        assert(u.all().back().hp()<unitStats(U::HeavyZombie).maxHP);
+        assert(u.switchWeapon(Team::Blue,2));
+        assert(u.player(Team::Blue)->currentWeapon().area.radius==balance::playerWeapons[2].stats.area.radius*1.2);
+        assert(u.buyShopItem(ShopItem::HeroRange));
+        u.remove(h);
+        u.cleanup();
+        assert(u.buyShopItem(ShopItem::HeroRange));
+        assert(u.respawnPlayer(5));
+        assert(u.player(Team::Blue)->currentWeapon().range==balance::playerWeapons[2].stats.range*1.6);
+        assert(!u.buyShopItem(ShopItem::HeroRange));
+        u.beginSurvival();
+        assert(u.player(Team::Blue)->currentWeapon().range==balance::playerWeapons[2].stats.range);
+    }
+}
+
 }
 void testEconomy() {
     accountAndRemoval();
     rewards();
+    shopPurchases();
+    shopSkillDamage();
+    rangeUpgrades();
     std::cout<<"Economy, purchases, refunds and combat income passed\n";
 }

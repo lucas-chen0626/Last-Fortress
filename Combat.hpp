@@ -36,12 +36,17 @@ struct AttackArea {
     double halfAngle() const { return shape.angleDegrees*3.141592653589793/360.; }
 };
 enum class BuildingType;
+enum class CardFx { None, Beam, MultiShot, Pierce, Explosion, Ricochet, Ring, Wave, Burn, MultiRay, RingRay, WaveRay };
 struct CombatEffect {
     Vec2 from,to;
     double radius,time;
-    enum Kind { Shot,Hit,Death,Blast } kind;
+    enum Kind { Shot,Hit,Death,Blast,BeamShot,WaveShot,CardBullet,CardShell,CardExplosion,Burning,CardGroup } kind;
     AttackArea area{};
     BuildingId buildingId=0; // Shot/Blast source or Hit/Death recipient, survives cleanup.
     BuildingType buildingType{};
     bool railHit=false;
+    // Rendering metadata only; no effect on hit or economy calculations.
+    CardFx cardFx=CardFx::None;
+    double fxDuration=0,fxWidth=0;
+    bool shopSkill=false;
 };

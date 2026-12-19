@@ -3,6 +3,10 @@
 #include "BuildKeys.hpp"
 #include "BuildingVisual.hpp"
 #include "FieldVisual.hpp"
+#include "CardVisual.hpp"
+#include "HudVisual.hpp"
+#include "MenuArt.hpp"
+#include "GameAudio.hpp"
 #include "Units.hpp"
 #include "Survival.hpp"
 #include <set>
@@ -17,7 +21,7 @@
 class Game {
 public:
     enum class Mode { Survival, Sandbox };
-    explicit Game(Mode mode=Mode::Survival);
+    explicit Game(Mode mode=Mode::Survival,bool showTitle=true);
     std::optional<Mode> restart() const { return nextMode; }
     const Survival& survival() const { return match; }
     Economy& economy() { return units.economy; }
@@ -67,8 +71,27 @@ private:
     SpawnScheduler spawnJobs{spawner};
     Survival match{spawner,units};
     Mode gameMode;
+    bool titleOpen=false;
+    int lastWarningWave=0;
+    std::optional<MenuScreen> menuScreen() const;
+    void menuAction(MenuAction action);
     std::optional<Mode> nextMode;
     void drawClock() const;
+    void drawCardMenu() const;
+    void drawShop() const;
+    void drawShopButton() const;
+    bool shopButtonAt(Vec2 point) const;
+    void toggleShop();
+    void shopClick(Vec2 point);
+    bool shopOpen=false,shopWasPaused=false;
+    shopConfig::Category shopCategory=shopConfig::Category::Towers;
+    std::string shopMessage;
+    void drawCardCheatButton() const;
+    bool cardCheatAt(Vec2 point) const;
+    void openCardCheat();
+    bool cardResumePaused=false;
+    void chooseCard(std::size_t index);
+    int cardAt(Vec2 point) const;
     void reportSpawn(SpawnProgress progress);
     bool typing=false;
     std::string input,spawnMessage;
@@ -84,6 +107,10 @@ private:
     std::unique_ptr<ALLEGRO_FONT, decltype(&al_destroy_font)> font{nullptr, al_destroy_font};
     BuildingVisual art;
     FieldVisual fieldArtView;
+    CardVisual cardArt;
+    HudVisual hudArt;
+    MenuArt menuArt;
+    GameAudio audio;
     bool showSprites=true, showBars=true;
     static constexpr int selectTool = 6;
     static constexpr int terrainTool = selectTool + 1;

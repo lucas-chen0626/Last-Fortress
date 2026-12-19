@@ -91,6 +91,10 @@ UnitId Units::spawn(UnitType t,Vec2 p,Team team,Behavior behavior) {
         u.wander=WanderState{p,std::minstd_rand(static_cast<unsigned>(u.id))};
     u.life={double(stats.maxHP),stats.armor,team==Team::Blue && godMode(),
             stats.reward*(u.wander ? balance::wanderRewardMultiplier : 1)};
+    if(t==UnitType::Player && team==Team::Blue) {
+        applyShopHero(u.life);
+        u.shopRangeMultiplier=heroRangeMultiplier();
+    }
     units.push_back(std::move(u));
     return nextId++;
 }
@@ -418,7 +422,114 @@ bool Units::respawnPlayer(int searchRings) {
     return false;
 }
 
+std::size_t Units::cardWeaponSlot() const {
+    if(auto hero=player(Team::Blue)) return hero->weaponSlot;
+    return deadPlayer ? deadPlayer->slot : 0;
+}
+
+bool Units::chooseCard(std::size_t index) {
+    if(!cards.choose(index,cardWeaponSlot())) return false;
+    // Cancel lingering burn and card-specific visual effects from the old card.
+    // Damage already inflicted and money already earned are not reverted.
+    for(auto& u:units) u.burn={};
+    skillCooldowns.fill(0);
+    travellingWaves.clear();
+    visuals.erase(std::remove_if(visuals.begin(),visuals.end(),[](const CombatEffect& e) {
+        return !e.shopSkill && (e.cardFx!=CardFx::None || e.kind==CombatEffect::CardBullet ||
+               e.kind==CombatEffect::CardShell || e.kind==CombatEffect::CardGroup);
+    }),visuals.end());
+    newEffectIndex=visuals.size();
+    return true;
+}
+
+namespace {
+void setShopLife(Vitality& life,double maximum,double armor) {
+    const double delta=maximum-life.maximum;
+    if(life.current>0) life.current=std::clamp(life.current+delta,0.,maximum);
+    life.maximum=maximum;
+    life.armor=armor;
+}
+}
+void Units::applyShopHero(Vitality& life) {
+    const auto& base=unitStats(UnitType::Player);
+    setShopLife(life,base.maxHP*(1+shopConfig::heroHP*shop.level(ShopItem::HeroHP)),
+        base.armor+shopConfig::armor*shop.level(ShopItem::HeroArmor));
+}
+void Units::applyShopHeroRange(Unit& u) {
+    const double factor=heroRangeMultiplier();
+    if(u.shopRangeMultiplier==factor) return;
+    u.shopRangeMultiplier=factor;
+    u.enemy={};
+    auto r=u.route;
+    if(r && (r->order==Order::Attack || r->order==Order::Siege) && r->goalRange!=u.currentFlowRange()) {
+        // Rebuild this hero's field without altering shared NPC paths.
+        u.route=routeFor(u,r->order,r->point,r->object);
+        refreshRoute(*u.route,bodies());
+        u.checkedRevision=0;
+        u.obstacle=0;
+    }
+}
+void Units::applyShopBuilding(Building& b) {
+    if(b.team!=Team::Blue) return;
+    const auto& base=buildingTemplate(b.type());
+    double hp=1, armor=base.armor;
+    if(isTower(b.type())) {
+        hp+=shopConfig::towerHP*shop.level(ShopItem::TowerHP);
+        armor+=shopConfig::armor*shop.level(ShopItem::TowerArmor);
+    } else if(isWall(b.type()) || isGate(b.type())) {
+        hp+=shopConfig::wallHP*shop.level(ShopItem::WallHP);
+        armor+=shopConfig::armor*shop.level(ShopItem::WallArmor);
+    } else if(b.type()==BuildingType::Base) {
+        hp+=shopConfig::baseHP*shop.level(ShopItem::BaseHP);
+        armor+=shopConfig::armor*shop.level(ShopItem::BaseArmor);
+    } else return;
+    setShopLife(b.life,base.maxHP*hp,armor);
+}
+bool Units::buyShopItem(ShopItem item) {
+    const auto i=static_cast<std::size_t>(item);
+    if(i>=shopConfig::items.size() || economy.sandbox() || shop.maxed(item)) return false;
+    if(!economy.spend(shop.price(item))) return false;
+    shop.apply(item);
+    const auto category=shopConfig::items[i].category;
+    if(category==shopConfig::Category::Hero) {
+        for(auto& u:units) if(!u.removed && u.team==Team::Blue && u.type==UnitType::Player) {
+            applyShopHero(u.life);
+            applyShopHeroRange(u);
+        }
+        if(deadPlayer) applyShopHero(deadPlayer->life);
+    } else if(category!=shopConfig::Category::Skills) {
+        buildings.forEachAlive([&](const Building& b) {
+            const bool relevant=(category==shopConfig::Category::Towers && isTower(b.type())) ||
+                (category==shopConfig::Category::Walls && (isWall(b.type()) || isGate(b.type()))) ||
+                (category==shopConfig::Category::Base && b.type()==BuildingType::Base);
+            if(relevant && b.team==Team::Blue) applyShopBuilding(*buildings.find(b.id()));
+        });
+    }
+    return true;
+}
+
 void Units::beginSurvival() {
+    soundEvents.clear();
+    bool hadUpgrades=false;
+    for(std::size_t i=0;i<shopConfig::items.size();++i)
+        hadUpgrades|=shop.level(static_cast<ShopItem>(i))>0;
+    shop.reset();
+    shopCooldowns.fill(0);
+    if(hadUpgrades) {
+        for(auto& u:units) if(!u.removed && u.team==Team::Blue && u.type==UnitType::Player) {
+            applyShopHero(u.life);
+            applyShopHeroRange(u);
+        }
+        buildings.forEachAlive([&](const Building& b) { applyShopBuilding(*buildings.find(b.id())); });
+    }
+    cards.reset();
+    skillCooldowns.fill(0);
+    travellingWaves.clear();
+    visuals.erase(std::remove_if(visuals.begin(),visuals.end(),[](const CombatEffect& e){
+        return e.kind==CombatEffect::WaveShot && e.cardFx==CardFx::Wave;
+    }),visuals.end());
+    newEffectIndex=visuals.size();
+    for(auto& u:units) u.burn={};
     setGodMode(false);
     deadPlayer.reset();
     baseId=0;
@@ -456,7 +567,9 @@ bool Units::place(BuildingType t,Cell a,Team team) {
     if(!id) return false;
     auto before=economy.balance();
     economy.spend(info.buildPrice);
-    buildings.find(id)->paidPrice=int(before-economy.balance());
+    auto* building=buildings.find(id);
+    building->paidPrice=int(before-economy.balance());
+    applyShopBuilding(*building);
     apply(*plan);
     return true;
 }

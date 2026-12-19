@@ -1,0 +1,100 @@
+warning: in the working copy of '.gitignore', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Balance.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'BuildKeys.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Building.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Building.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'BuildingManager.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'BuildingManager.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'BuildingVisual.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'BuildingVisual.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'BuildingVisualConfig.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Camera.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Camera.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Combat.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Combat.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'CombatTests.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Config.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'DoubleRadixHeap.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Economy.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'EconomyTests.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'FieldVisual.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'FieldVisual.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'FieldVisualConfig.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'FlowField.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'FlowField.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'FlowTests.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Game.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Game.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'GameKeyboard.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Last_Fortress_Phase_1.3.4_Local_Passability_Update.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Map.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Map.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'RadixHeapTests.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'RenderItem.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Spawner.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Spawner.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'SpawnerTests.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Survival.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Survival.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'SurvivalTests.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'UnitTests.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Units.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'Units.hpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_Base_3_Assets/README.txt', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_Base_3_Assets/manifest.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_Cannon_21_Assets(1)/README.txt', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_Cannon_21_Assets(1)/manifest.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_Electric_Trap_6_Assets(1)/manifest.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_Flame_20_Assets/README.txt', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_Flame_20_Assets/manifest.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_MG_19_Assets/README.txt', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_MG_19_Assets/manifest.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_Rail_21_Assets(1)/manifest.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_Stone_Gate_10_Assets/manifest.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_Stone_Wall_5_Assets_v4/manifest.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_Wood_Gate_10_Assets/manifest.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_Wood_Wall_5_Assets_v4/manifest.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_Zombie_A_25_Assets/manifest.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_Zombie_B_25_Assets/manifest.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_Zombie_C_25_Assets/manifest.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'assets/Last_Fortress_Zombie_D_35_Assets/README.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'bench/BatchBench.inc', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'bench/BatchBench.ps1', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'bench/CombatLoad.cmd', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'bench/CombatLoad.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'bench/MeleePush.csv', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'bench/MeleeRange.csv', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'bench/MeleeRange.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'bench/PassabilityBench.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'bench/PassabilityBench.ps1', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'bench/Phase134.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'bench/SpawnBench.inc', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'bench/SpawnBench.ps1', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/CameraTuning.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/DoubleRadixHeap.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/Projection.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/asset-notes/Last_Fortress_Stone_Gate_10_Assets.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/asset-notes/Last_Fortress_Stone_Wall_5_Assets_v4.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/asset-notes/Last_Fortress_Wood_Gate_10_Assets.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/asset-notes/Last_Fortress_Wood_Wall_5_Assets_v4.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/asset-notes/Last_Fortress_Zombie_A_25_Assets.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/asset-notes/Last_Fortress_Zombie_B_25_Assets.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/asset-notes/Last_Fortress_Zombie_C_25_Assets.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/projection/sort.csv', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/重要資訊.txt', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'main.cpp', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests.cpp', LF will be replaced by CRLF the next time Git touches it
+ Building.hpp     |   2 [32m+[m[31m-[m
+ Combat.cpp       | 285 [32m++++++++++++++++++++++++++++++++++++++[m[31m-[m
+ Combat.hpp       |   7 [32m+[m[31m-[m
+ CombatTests.cpp  | 218 [32m++++++++++++++++++++++++++++++[m
+ EconomyTests.cpp | 141 [32m+++++++++++++++++++[m
+ Game.cpp         | 402 [32m++++++++++++++++++++++++++++++++++++++++++++++++++++++[m[31m-[m
+ Game.hpp         |  29 [32m+++[m[31m-[m
+ GameKeyboard.hpp |   2 [32m+[m
+ Units.cpp        | 115 [32m+++++++++++++++[m[31m-[m
+ Units.hpp        |  40 [32m+++++[m[31m-[m
+ build.cmd        |  31 [32m++++[m[31m-[m
+ main.cpp         |   9 [32m+[m[31m-[m
+ 12 files changed, 1269 insertions(+), 12 deletions(-)
