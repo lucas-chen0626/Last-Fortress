@@ -49,4 +49,5 @@ struct CombatEffect {
     CardFx cardFx=CardFx::None;
     double fxDuration=0,fxWidth=0;
     bool shopSkill=false;
+    Team victimTeam=Team::Blue; // Hit/death markers outlive the target.
 };

@@ -448,6 +448,7 @@ void Game::handle(const ALLEGRO_EVENT& e) {
             if(auto player=units.player(team)) selectedUnits.insert(player->id);
             spawnJobs.clear();
             gameMode=Mode::Survival;
+            showAttackRange=false;
             match.start();
             lastWarningWave=0;
             audio.startMusic();
@@ -1089,10 +1090,13 @@ void Game::render() {
             continue;
         }
         if(effect.kind==CombatEffect::Blast) {
-            if(showAttacks) drawDamageArea(camera,effect.area);
+            if(gameMode==Mode::Sandbox ? showAttacks : showAttackRange) drawDamageArea(camera,effect.area);
             continue;
         }
-        if(!showAttacks && effect.kind==CombatEffect::Shot) continue;
+        if(gameMode==Mode::Survival && effect.kind==CombatEffect::Death &&
+           !effect.buildingId && effect.victimTeam==Team::Red) continue;
+        if(effect.kind==CombatEffect::Shot &&
+           (!showAttacks || (gameMode==Mode::Survival && effect.buildingId))) continue;
         auto origin=camera.toScreen(effect.from),impact=camera.toScreen(effect.to);
         float x=float(impact.x),y=float(impact.y);
         float radius=float(camera.pixelsPerTile()*effect.radius);
@@ -1254,7 +1258,7 @@ void Game::drawBuildingInfo(const Building& building) const {
         if (al_get_text_width(font.get(),name)>br.x-tl.x) name = glyph;
         al_draw_text(font.get(),white,float((tl.x+br.x)/2),float(sprite ? top-10 : (tl.y+br.y-8)/2),ALLEGRO_ALIGN_CENTER,name);
     }
-    if(showAttacks && isTower(building.type())) {
+    if(gameMode==Mode::Sandbox && showAttacks && isTower(building.type())) {
         Vec2 p=camera.toScreen(area.center());
         float x=float(p.x),y=float(p.y),r=float((br.x-tl.x)*.65);
         float dx=float(building.facing.x),dy=float(building.facing.y*camera.groundRatio());
@@ -1488,7 +1492,7 @@ void Game::drawUnitInfo() const {
             al_draw_ellipse(x,y,range,range*ratio,al_map_rgb(255,159,94),1);
         }
         if(selectedUnit) {
-            al_draw_ellipse(x,y,r+2,r*ratio+2,gold,2);
+            if(gameMode==Mode::Sandbox) al_draw_ellipse(x,y,r+2,r*ratio+2,gold,2);
             if(showGoals && u.route) {
                 Vec2 from=p;
                 auto segment=[&](Vec2 world,ALLEGRO_COLOR color) {

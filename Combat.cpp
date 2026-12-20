@@ -690,6 +690,7 @@ void Units::resolveCombat(double dt,const std::vector<CombatBody>& scene) {
         }
         visuals.push_back({hit.center,hit.center,died?.7:.22,died?.3:.12,died?CombatEffect::Death:CombatEffect::Hit});
         visuals.back().railHit=hit.rail;
+        visuals.back().victimTeam=building ? building->team : u->team;
         if(building) {
             visuals.back().buildingId=building->id();
             visuals.back().buildingType=building->type();
