@@ -1,11 +1,11 @@
 ﻿#include "Map.hpp"
+#include "TerrainLayout.hpp"
 #include <algorithm>
 #include <cmath>
 #include <ostream>
 
 Map::Map() : terrain(width() * height(), Terrain::Walkable), occupancy(terrain.size()), changedAt(terrain.size()) {
-    struct Rect { int x, y, w, h; };
-    for (Rect r : {Rect{5, 4, 8, 2}, {16, 10, 3, 8}, {30, 26, 12, 3}, {52, 50, 4, 9}}) {
+    for (const auto& r : terrainLayout::mountains) {
         for (int y = r.y; y < r.y + r.h; ++y)
             for (int x = r.x; x < r.x + r.w; ++x)
                 setTerrain({x,y}, Terrain::Blocked);

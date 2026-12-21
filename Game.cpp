@@ -115,6 +115,7 @@ Game::Game(Mode initialMode,bool showTitle) : gameMode(initialMode), titleOpen(i
     syncViewport();
     art.load();
     fieldArtView.load();
+    mountains.load();
     cardArt.load();
     hudArt.load();
     menuArt.load();
@@ -1026,10 +1027,11 @@ void Game::render() {
     Vec2 b = camera.toScreen({double(map.width()),double(map.height())});
     // A future background bitmap uses this same destination rectangle.
     fill(a,b,ground);
+    mountains.prepare(map,showSprites);
     if (overlay) {
         for (int y=0; y<map.height(); ++y) {
             for (int x=0; x<map.width(); ++x) {
-                if (!map.isWalkable({x,y}))
+                if (!map.isWalkable({x,y}) && !mountains.covers({x,y}))
                     fill(camera.toScreen({double(x),double(y)}),
                          camera.toScreen({double(x+1),double(y+1)}),blocked);
             }
@@ -1179,6 +1181,11 @@ void Game::render() {
 
 int Game::gatherItems() {
     renderItems.clear();
+    for(std::size_t i=0;i<terrainLayout::mountains.size();++i) {
+        const auto& region=terrainLayout::mountains[i];
+        if(mountains.visible(i))
+            renderItems.push_back({region.y+region.h-.5,RenderItem::Mountain,std::uint64_t(i)});
+    }
     int count=0;
     buildings.forEachAlive([&](const Building& b) {
         ++count;
@@ -1207,7 +1214,9 @@ int Game::gatherItems() {
 
 void Game::drawObjects() const {
     for(const auto& item:renderItems) {
-        if(item.kind==RenderItem::Ruin || item.kind==RenderItem::Corpse || item.kind==RenderItem::Impact) {
+        if(item.kind==RenderItem::Mountain) {
+            mountains.draw(camera,std::size_t(item.id));
+        } else if(item.kind==RenderItem::Ruin || item.kind==RenderItem::Corpse || item.kind==RenderItem::Impact) {
             fieldArtView.drawItem(camera,item);
         } else if(item.building) {
             const auto& b=*item.building;

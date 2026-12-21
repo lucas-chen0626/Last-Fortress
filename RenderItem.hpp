@@ -6,7 +6,7 @@ struct Unit;
 
 // Non-owning references live only from gathering to drawing in the same frame.
 struct RenderItem {
-    enum Kind { Ground, Impact, Corpse, Ruin, Wreck, LinkEW, LinkNS, Structure, Actor, Explosion };
+    enum Kind { Ground, Impact, Corpse, Ruin, Wreck, LinkEW, LinkNS, Structure, Actor, Explosion, Mountain };
     double depth;
     Kind kind;
     std::uint64_t id;

@@ -70,7 +70,7 @@ for %%d in (HordeWarning HeroHealth) do (
     copy /y "..\assets\HUD\%%d\*.png" "assets\HUD\%%d\" >nul || echo Warning: HUD animation %%d unavailable, using fallback.
 )
 rem Menu pictures and audio files (optional runtime fallback).
-for %%d in ("Menu" "Audio\SFX" "Audio\BGM") do (
+for %%d in ("Menu" "Audio\SFX" "Audio\BGM" "Mountains") do (
     if not exist "assets\%%~d" mkdir "assets\%%~d" || exit /b 1
     if exist "..\assets\%%~d\*.*" copy /y "..\assets\%%~d\*.*" "assets\%%~d\" >nul || echo Warning: media copy failed for %%~d
 )

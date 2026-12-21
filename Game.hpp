@@ -7,6 +7,7 @@
 #include "HudVisual.hpp"
 #include "MenuArt.hpp"
 #include "GameAudio.hpp"
+#include "MountainVisual.hpp"
 #include "Units.hpp"
 #include "Survival.hpp"
 #include <set>
@@ -111,6 +112,7 @@ private:
     HudVisual hudArt;
     MenuArt menuArt;
     GameAudio audio;
+    MountainVisual mountains;
     bool showSprites=true, showBars=true;
     static constexpr int selectTool = 6;
     static constexpr int terrainTool = selectTool + 1;
